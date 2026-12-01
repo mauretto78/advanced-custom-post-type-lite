@@ -7084,6 +7084,12 @@ msgstr "Enable internal link picker"
 msgid "Pick a link"
 msgstr "Pick a link"
 
+msgid "This table can't be saved: its field input is missing."
+msgstr "This table can't be saved: its field input is missing."
+
+msgid "\"type\" and \"original_name\" are reserved in a nested repeater"
+msgstr "\"type\" and \"original_name\" are reserved in a nested repeater"
+
 #~ msgid "Custom post type successfully deleted"
 #~ msgstr "Custom post type successfully deleted."
 

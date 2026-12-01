@@ -5,7 +5,7 @@ Tags: custom post type, custom post types, taxonomy, custom fields, meta box
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.1.4
+Stable tag: 2.1.5
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -259,3 +259,13 @@ Based on ACPT v2.1.12.
 * Narrow fields and long field names fit in the field group editor
 * Two new public PHP functions, `get_acpt_meta_group_structure()` and `add_acpt_meta_fields()`, let other plugins read a field group's structure and add fields to it
 * Back-end improvements and fixes from ACPT v2.1.12
+
+= 2.1.5 =
+
+Based on ACPT v2.1.13.
+
+* Faster admin and front-end pages: field groups are now loaded once per request, which makes a big difference with the cache turned off on sites with many field groups
+* Renaming a meta box no longer renames the saved values of another box whose name starts the same way
+* Error monitors such as WP Umbrella no longer report harmless cache warnings
+* Three new public PHP functions, `remove_acpt_meta_group()`, `remove_acpt_meta_fields()` and `restore_acpt_meta_field_storage()`, let migration tools undo an import
+* Back-end improvements and fixes from ACPT v2.1.13

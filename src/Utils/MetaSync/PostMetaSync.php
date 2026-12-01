@@ -19,30 +19,30 @@ class PostMetaSync extends AbstractMetaSync
     public static function syncBox(MetaBoxModel $metaBoxModel, ?string $find = null)
     {
         if ($oldBox = self::getMetaBoxData($metaBoxModel)) {
-            $boxNames = self::changedBoxNames($oldBox->meta_box_name, $metaBoxModel->getName());
-            self::updateBoxPostMeta($boxNames['newKey'], $boxNames['oldKey'], $find);
+            $rename = self::renameBoxKeys('pm.meta_key', $metaBoxModel->getId(), (string)$oldBox->meta_box_name, $metaBoxModel->getName(), '');
+
+            if ($rename !== null) {
+                self::updateBoxPostMeta($rename, [$find]);
+            }
         }
     }
 
     /**
-     * @param string      $newKey
-     * @param string      $oldKey
-     * @param string|null $postType
+     * @param array{set: string, where: string, args: array<int, string|int>} $rename see renameBoxKeys()
+     * @param array<int, string|null> $scope the location's own WHERE args
      *
      * @return void
      * @throws \Exception
      */
-    private static function updateBoxPostMeta($newKey, $oldKey, $postType)
+    private static function updateBoxPostMeta(array $rename, array $scope): void
     {
         global $wpdb;
 
-        if ($newKey !== $oldKey) {
-            $sql = "UPDATE `{$wpdb->prefix}postmeta` pm 
+        $sql = "UPDATE `{$wpdb->prefix}postmeta` pm 
                     JOIN `{$wpdb->prefix}posts` p ON p.ID=pm.post_id
-                    SET pm.meta_key=REPLACE(pm.meta_key, %s, %s) 
-                    WHERE pm.meta_key LIKE %s AND p.post_type=%s";
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [$oldKey, $newKey, $oldKey.'%', $postType]);
-        }
+                SET {$rename['set']}
+                WHERE {$rename['where']} AND p.post_type=%s";
+        ACPT_Lite_DB::executeQueryOrThrowException($sql, array_merge($rename['args'], $scope));
     }
 
     /**

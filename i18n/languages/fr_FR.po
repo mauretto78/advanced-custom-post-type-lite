@@ -7088,6 +7088,12 @@ msgstr ""
 msgid "Pick a link"
 msgstr ""
 
+msgid "This table can't be saved: its field input is missing."
+msgstr ""
+
+msgid "\"type\" and \"original_name\" are reserved in a nested repeater"
+msgstr ""
+
 #~ msgid ""
 #~ "From this dashboard you can discover and manage every API endpoints "
 #~ "exposed by ACPT. Use the playground to learn how to use every endpoint."

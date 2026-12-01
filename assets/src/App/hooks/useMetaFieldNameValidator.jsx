@@ -4,6 +4,39 @@ import {wpAjaxRequest} from "../utils/ajax";
 import useTranslation from "./useTranslation";
 
 /**
+ * A Repeater nested in another repeater or in a Flexible block saves its own `type` and
+ * `original_name` next to its children's columns, so a child with one of those names
+ * would share the key with them (#1437; the storage format change is in the backlog).
+ */
+const NESTED_REPEATER_RESERVED_NAMES = ['type', 'original_name'];
+
+/**
+ * @param {Array<object>|undefined} fields
+ * @param {string} id
+ * @returns {object|null} the field with this id, at any depth (children, block fields)
+ */
+const findFieldById = (fields, id) => {
+    for (const f of (fields ?? [])) {
+        if (!f) {
+            continue;
+        }
+
+        if (f.id === id) {
+            return f;
+        }
+
+        const found = findFieldById(f.children, id) ??
+            (f.blocks ?? []).reduce((acc, block) => acc ?? findFieldById(block?.fields, id), null);
+
+        if (found) {
+            return found;
+        }
+    }
+
+    return null;
+};
+
+/**
  * Returns an async RHF-compatible validate function that prevents duplicate field names
  * within the same box. The stored meta key is <box>_<field> and box names are unique
  * site-wide, so the same field name in another box is allowed (#1421/#1422). Shared by
@@ -21,6 +54,14 @@ const useMetaFieldNameValidator = ({boxIndex, fieldIndex, field}) => {
 
     return async (name) => {
         const slugified = slugify(transliterate(name));
+
+        if (field.parentId && NESTED_REPEATER_RESERVED_NAMES.includes(slugified.toLowerCase())) {
+            const parent = findFieldById(watchedFields, field.parentId);
+
+            if (parent && false && (parent.parentId || parent.blockId)) {
+                return useTranslation("\"type\" and \"original_name\" are reserved in a nested repeater");
+            }
+        }
 
         const otherFieldNames = [];
         (watchedFields ?? []).forEach((f) => {

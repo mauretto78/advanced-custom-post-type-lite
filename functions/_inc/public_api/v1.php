@@ -7,7 +7,7 @@
  * Rules every function here keeps:
  * - no transaction, no DDL, nothing that commits implicitly: the caller owns the transaction;
  * - never throws, never returns a bare false: an unexpected failure is WP_Error acpt_db_error;
- * - no hooks and no cache writes in the three write functions (flush_acpt_caches() does
+ * - no hooks and no cache writes in the write functions (flush_acpt_caches() does
  *   the side effects after the caller's commit);
  * - reads go straight to the database, never through ACPT's cache, so rows the caller
  *   wrote earlier in the same transaction are visible;
@@ -234,6 +234,248 @@ if (!function_exists('add_acpt_meta_fields')) {
             do_action("acpt/error", $exception);
 
             return new WP_Error('acpt_db_error', 'The fields could not be added.');
+        }
+    }
+}
+
+if (!function_exists('remove_acpt_meta_group')) {
+    /**
+     * Deletes one meta group with everything under it: its location rules, boxes, fields
+     * (child fields included), each field's choices, advanced options, validation rules
+     * and conditions, the conditions of other fields that name a removed field, and every
+     * post meta row under a storage key of its fields. Built for roll back: no hooks, no
+     * cache work (call flush_acpt_caches() after the commit), no capability check.
+     *
+     * @param string $groupId
+     * @return array{fields_removed: int, values_deleted: int}|WP_Error
+     *         fields_removed counts the group's top level fields, values_deleted the post meta rows.
+     *         WP_Error codes: acpt_group_not_found, acpt_db_error. After any WP_Error the caller rolls back.
+     */
+    function remove_acpt_meta_group(string $groupId)
+    {
+        try {
+            $structure = PublicApiV1Helper::readGroupStructure($groupId);
+
+            if ($structure === null) {
+                return new WP_Error('acpt_group_not_found', 'No meta group has this id.');
+            }
+
+            $fieldIds = [];
+            $boxIds = [];
+
+            foreach ($structure['boxes'] as $box) {
+                $boxIds[] = $box['id'];
+
+                foreach ($box['fields'] as $field) {
+                    $fieldIds[] = $field['id'];
+                }
+            }
+
+            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds);
+            PublicApiV1Helper::deleteBoxes($boxIds);
+            PublicApiV1Helper::deleteGroupRow($groupId);
+
+            return ['fields_removed' => count($fieldIds), 'values_deleted' => $valuesDeleted];
+        } catch (\Throwable $exception) {
+            do_action("acpt/error", $exception);
+
+            return new WP_Error('acpt_db_error', 'The meta group could not be removed.');
+        }
+    }
+}
+
+if (!function_exists('remove_acpt_meta_fields')) {
+    /**
+     * Deletes some fields of a meta group, as remove_acpt_meta_group() deletes them (values
+     * included), then each listed box that holds no field any more. Every id must belong
+     * to the group, checked before anything is written. Ids that aren't strings are ignored.
+     *
+     * @param string $groupId
+     * @param array<int, string> $fieldIds
+     * @param array<int, string> $boxIds
+     * @return array{fields_removed: int, boxes_removed: int, values_deleted: int, kept_boxes: list<string>}|WP_Error
+     *         kept_boxes lists the listed boxes that still hold fields, in the order sent.
+     *         WP_Error codes: acpt_group_not_found, acpt_definition_not_in_group (data: {ids: list<string>}),
+     *         acpt_db_error. After any WP_Error the caller rolls back.
+     */
+    function remove_acpt_meta_fields(string $groupId, array $fieldIds, array $boxIds)
+    {
+        try {
+            if (PublicApiV1Helper::readGroupStructure($groupId) === null) {
+                return new WP_Error('acpt_group_not_found', 'No meta group has this id.');
+            }
+
+            $fieldIds = PublicApiV1Helper::idList($fieldIds);
+            $boxIds = PublicApiV1Helper::idList($boxIds);
+
+            $foreign = array_merge(
+                array_diff($fieldIds, PublicApiV1Helper::fieldsOfGroup($groupId, $fieldIds)),
+                array_diff($boxIds, PublicApiV1Helper::boxesOfGroup($groupId, $boxIds))
+            );
+
+            if (!empty($foreign)) {
+                return new WP_Error('acpt_definition_not_in_group', 'A field or box does not belong to this group.', ['ids' => $foreign]);
+            }
+
+            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds);
+            $boxesRemoved = 0;
+            $keptBoxes = [];
+
+            foreach ($boxIds as $boxId) {
+                if (PublicApiV1Helper::boxFieldCount($boxId) === 0) {
+                    PublicApiV1Helper::deleteBoxes([$boxId]);
+                    $boxesRemoved++;
+                } else {
+                    $keptBoxes[] = $boxId;
+                }
+            }
+
+            return [
+                'fields_removed' => count($fieldIds),
+                'boxes_removed' => $boxesRemoved,
+                'values_deleted' => $valuesDeleted,
+                'kept_boxes' => $keptBoxes,
+            ];
+        } catch (\Throwable $exception) {
+            do_action("acpt/error", $exception);
+
+            return new WP_Error('acpt_db_error', 'The fields could not be removed.');
+        }
+    }
+}
+
+if (!function_exists('restore_acpt_meta_field_storage')) {
+    /**
+     * Writes raw strings back into a field's storage keys, exactly as given: each string
+     * replaces every row of its key, null deletes the key. No validation or coercion of
+     * the strings (they are meant to come from ACPT's own storage, read before a write).
+     * A row error leaves that row unwritten and the others go on.
+     *
+     * @param array<int, mixed> $rows each {object_type: 'post', object_id: int, field_id: string, keys: array<string, string|null>}
+     * @return array{saved: int, errors: array<int, array{code: string, message: string}>}|WP_Error
+     *         row error codes: acpt_validation_failed (malformed row), acpt_object_type_unsupported,
+     *         acpt_unknown_field, acpt_object_not_found, acpt_key_not_of_field.
+     *         WP_Error code: acpt_db_error. After a WP_Error the caller rolls back.
+     */
+    function restore_acpt_meta_field_storage(array $rows)
+    {
+        global $wpdb;
+
+        $result = ['saved' => 0, 'errors' => []];
+
+        if (empty($rows)) {
+            return $result;
+        }
+
+        try {
+            $fieldIds = [];
+            $postIds = [];
+
+            foreach ($rows as $row) {
+                if (is_array($row) && isset($row['field_id']) && is_string($row['field_id'])) {
+                    $fieldIds[$row['field_id']] = true;
+                }
+
+                if (is_array($row) && isset($row['object_id']) && PublicApiV1Helper::isIntLike($row['object_id'])) {
+                    $postIds[(int)$row['object_id']] = true;
+                }
+            }
+
+            $fields = PublicApiV1Helper::loadFields(array_map('strval', array_keys($fieldIds)));
+            $postTypes = PublicApiV1Helper::postTypes(array_keys($postIds));
+
+            // post id => storage key => raw string or null; a later row wins
+            $writes = [];
+
+            foreach ($rows as $i => $row) {
+                if (
+                    !is_array($row) ||
+                    !isset($row['object_type'], $row['object_id'], $row['field_id'], $row['keys']) ||
+                    !is_string($row['object_type']) ||
+                    !is_string($row['field_id']) ||
+                    !is_array($row['keys']) ||
+                    !PublicApiV1Helper::isIntLike($row['object_id'])
+                ) {
+                    $result['errors'][$i] = ['code' => 'acpt_validation_failed', 'message' => 'Malformed row.'];
+                    continue;
+                }
+
+                if ($row['object_type'] !== 'post') {
+                    $result['errors'][$i] = ['code' => 'acpt_object_type_unsupported', 'message' => 'Only post rows are supported at level 1.'];
+                    continue;
+                }
+
+                if (!isset($fields[$row['field_id']])) {
+                    $result['errors'][$i] = ['code' => 'acpt_unknown_field', 'message' => 'Unknown field id.'];
+                    continue;
+                }
+
+                $postId = (int)$row['object_id'];
+
+                if (!isset($postTypes[$postId])) {
+                    $result['errors'][$i] = ['code' => 'acpt_object_not_found', 'message' => 'Post not found.'];
+                    continue;
+                }
+
+                $storageKeys = $fields[$row['field_id']]['storage_keys'];
+                $broken = null;
+
+                foreach ($row['keys'] as $key => $raw) {
+                    if (!in_array((string)$key, $storageKeys, true)) {
+                        $broken = ['code' => 'acpt_key_not_of_field', 'message' => "A key is not one of the field's storage keys."];
+                        break;
+                    }
+
+                    if ($raw !== null && !is_string($raw)) {
+                        $broken = ['code' => 'acpt_validation_failed', 'message' => 'A key holds neither a string nor null.'];
+                        break;
+                    }
+                }
+
+                if ($broken !== null) {
+                    $result['errors'][$i] = $broken;
+                    continue;
+                }
+
+                foreach ($row['keys'] as $key => $raw) {
+                    $writes[$postId][(string)$key] = $raw;
+                }
+
+                $result['saved']++;
+            }
+
+            $deletes = [];
+            $inserts = [];
+
+            foreach ($writes as $postId => $keys) {
+                foreach ($keys as $key => $raw) {
+                    $deletes[] = $wpdb->prepare("(post_id = %d AND meta_key = %s)", $postId, $key);
+
+                    if ($raw !== null) {
+                        $inserts[] = $wpdb->prepare("(%d, %s, %s)", $postId, $key, $raw);
+                    }
+                }
+            }
+
+            foreach (array_chunk($deletes, 500) as $chunk) {
+                ACPT_Lite_DB::executeQueryOrThrowException("DELETE FROM `{$wpdb->postmeta}` WHERE " . implode(' OR ', $chunk));
+            }
+
+            // straight through $wpdb: ACPT_Lite_DB turns a quoted 'NULL' into SQL NULL, and a raw
+            // string "NULL" must come back as the string it was
+            foreach (array_chunk($inserts, 500) as $chunk) {
+                if (false === $wpdb->query("INSERT INTO `{$wpdb->postmeta}` (post_id, meta_key, meta_value) VALUES " . implode(', ', $chunk))) {
+                    throw new \RuntimeException('The values could not be restored.');
+                }
+            }
+
+            ksort($result['errors']);
+
+            return $result;
+        } catch (\Throwable $exception) {
+            do_action("acpt/error", $exception);
+
+            return new WP_Error('acpt_db_error', 'The values could not be restored.');
         }
     }
 }

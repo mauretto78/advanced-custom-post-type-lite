@@ -3,6 +3,7 @@
 namespace ACPT_Lite\Utils\Data;
 
 use ACPT_Lite\Constants\MetaTypes;
+use ACPT_Lite\Includes\ACPT_Lite_Cache;
 use ACPT_Lite\Core\Helper\Features;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
@@ -476,7 +477,7 @@ class Meta
 
         try {
             $cacheKey = self::cacheKey($id, $belongsTo, $key);
-            $cachedElement = $cache->getItem($cacheKey);
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
                 return null;
@@ -515,7 +516,7 @@ class Meta
 
         try {
             $cacheKey = self::cacheKey($id, $belongsTo, $key);
-            $cache->deleteItem($cacheKey);
+            ACPT_Lite_Cache::quietly(fn () => $cache->deleteItem($cacheKey));
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
         } catch (InvalidArgumentException $exception) {
@@ -544,10 +545,10 @@ class Meta
         try {
             self::deleteFromCache($id, $belongsTo, $key);
             $cacheKey = self::cacheKey($id, $belongsTo, $key);
-            $cachedElement = $cache->getItem($cacheKey);
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
             $tag = md5(static::class);
             $cachedElement->addTag($tag)->set($value)->expiresAfter(self::CACHE_TTL);
-            $cache->save($cachedElement);
+            ACPT_Lite_Cache::quietly(fn () => $cache->save($cachedElement));
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
         } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
