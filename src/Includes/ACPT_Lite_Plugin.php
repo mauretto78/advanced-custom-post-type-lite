@@ -3,6 +3,8 @@
 namespace ACPT_Lite\Includes;
 
 use ACPT_Lite\Admin\ACPT_Lite_Admin;
+use ACPT_Lite\Container\Container;
+use ACPT_Lite\Container\Services;
 use ACPT_Lite\Core\Models\Settings\SettingsModel;
 use ACPT_Lite\Core\Repository\SettingsRepository;
 use ACPT_Lite\Utils\PHP\Request;
@@ -63,6 +65,13 @@ class ACPT_Lite_Plugin
     private static $cache;
 
     /**
+     * Shared services (see Services::definitions()), built on the first container() call.
+     *
+     * @var Container|null
+     */
+    private static ?Container $container = null;
+
+    /**
      * @throws \Exception
      */
     public function activationHook(): void
@@ -99,6 +108,7 @@ class ACPT_Lite_Plugin
             return;
         }
 
+        self::container();
         $this->setCache();
         $this->initACPTDB();
         $this->initSettingsConstants();
@@ -143,6 +153,13 @@ class ACPT_Lite_Plugin
      */
     public static function setCache(): void
     {
+        // Called twice on an upgrade request (checkForACPTLitePluginUpgrades(), then
+        // run()): building the pool again makes phpfastcache raise its "Calling
+        // many times CacheManager::getInstance()" notice (#1480).
+        if (self::$cache instanceof ExtendedCacheItemPoolInterface) {
+            return;
+        }
+
         try {
             $settings = SettingsRepository::get();
             $cacheEnabled = Settings::fromSettings(SettingsModel::ENABLE_CACHE, $settings) ?? true;
@@ -183,6 +200,22 @@ class ACPT_Lite_Plugin
             // impossible to diagnose -- surface it through the error channel.
             do_action("acpt/error", $exception);
         }
+    }
+
+    /**
+     * The services shared for the request (PSR-11, lazy factories: nothing is built
+     * until it is asked for). Built first thing in run(), or on the first call when
+     * that comes earlier (PHPUnit, WP-CLI, a hook fired before run()).
+     *
+     * @return Container
+     */
+    public static function container(): Container
+    {
+        if (self::$container === null) {
+            self::$container = new Container(Services::definitions());
+        }
+
+        return self::$container;
     }
 
     /**

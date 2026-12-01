@@ -23,28 +23,29 @@ class CommentMetaSync extends AbstractMetaSync
     public static function syncBox(MetaBoxModel $metaBoxModel, ?string $find = null): void
     {
         if ($oldBox = self::getMetaBoxData($metaBoxModel)) {
-            $boxNames = self::changedBoxNames($oldBox->meta_box_name, $metaBoxModel->getName());
-            self::updateBoxPostMeta($boxNames['newKey'], $boxNames['oldKey']);
+            $rename = self::renameBoxKeys('cm.meta_key', $metaBoxModel->getId(), (string)$oldBox->meta_box_name, $metaBoxModel->getName(), '');
+
+            if ($rename !== null) {
+                self::updateBoxPostMeta($rename, []);
+            }
         }
     }
 
     /**
-     * @param string $newKey
-     * @param string $oldKey
+     * @param array{set: string, where: string, args: array<int, string|int>} $rename see renameBoxKeys()
+     * @param array<int, string|null> $scope the location's own WHERE args
      *
      * @return void
      * @throws \Exception
      */
-    private static function updateBoxPostMeta(string $newKey, string $oldKey): void
+    private static function updateBoxPostMeta(array $rename, array $scope): void
     {
         global $wpdb;
 
-        if ($newKey !== $oldKey) {
-            $sql = "UPDATE `{$wpdb->prefix}commentmeta` cm 
-                    SET cm.meta_key=REPLACE(cm.meta_key, %s, %s) 
-                    WHERE cm.meta_key LIKE %s";
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [$oldKey, $newKey, $oldKey.'%']);
-        }
+        $sql = "UPDATE `{$wpdb->prefix}commentmeta` cm
+                SET {$rename['set']}
+                WHERE {$rename['where']}";
+        ACPT_Lite_DB::executeQueryOrThrowException($sql, array_merge($rename['args'], $scope));
     }
 
     /**

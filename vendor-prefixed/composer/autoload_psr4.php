@@ -8,6 +8,7 @@ $baseDir = dirname($vendorDir);
 return array(
     'ACPT_Lite\\Vendor\\Webmozart\\Assert\\' => array($vendorDir . '/webmozart/assert/src'),
     'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\' => array($vendorDir . '/psr/simple-cache/src'),
+    'ACPT_Lite\\Vendor\\Psr\\Container\\' => array($vendorDir . '/psr/container/src'),
     'ACPT_Lite\\Vendor\\Psr\\Cache\\' => array($vendorDir . '/psr/cache/src'),
     'ACPT_Lite\\Vendor\\Phpfastcache\\' => array($vendorDir . '/phpfastcache/phpfastcache/lib/Phpfastcache'),
 );

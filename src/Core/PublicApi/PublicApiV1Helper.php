@@ -981,4 +981,248 @@ class PublicApiV1Helper
 
         return $rows;
     }
+
+    /**
+     * Runs one SELECT straight against the database and answers its first column.
+     *
+     * @param string $query
+     * @param array<int, string> $args
+     * @return list<string>
+     * @throws \RuntimeException on a database error
+     */
+    private static function selectColumn(string $query, array $args): array
+    {
+        $values = [];
+
+        foreach (self::selectRows($query, $args) as $row) {
+            $values[] = (string) reset($row);
+        }
+
+        return $values;
+    }
+
+    /**
+     * Runs one write statement and answers how many rows it touched.
+     *
+     * @param string $query
+     * @param array<int, mixed> $args
+     * @return int
+     * @throws \Exception on a database error
+     */
+    private static function write(string $query, array $args = []): int
+    {
+        global $wpdb;
+
+        ACPT_Lite_DB::executeQueryOrThrowException($query, $args);
+
+        return (int) $wpdb->rows_affected;
+    }
+
+    /**
+     * @param array<int, string> $values
+     * @return string one %s placeholder per value, comma separated
+     */
+    private static function placeholders(array $values): string
+    {
+        return implode(', ', array_fill(0, count($values), '%s'));
+    }
+
+    /**
+     * The given field ids with every field under them, at any depth: Repeater children
+     * (parent_id) and the fields of a Flexible field's blocks.
+     *
+     * @internal
+     * @param list<string> $fieldIds
+     * @return list<string>
+     * @throws \RuntimeException on a database error
+     */
+    public static function fieldTree(array $fieldIds): array
+    {
+        $all = [];
+
+        foreach ($fieldIds as $fieldId) {
+            $all[$fieldId] = true;
+        }
+
+        $frontier = array_keys($all);
+
+        while (!empty($frontier)) {
+            $children = [];
+
+            foreach (array_chunk($frontier, 500) as $chunk) {
+                $in = self::placeholders($chunk);
+                $children = array_merge($children, self::selectColumn(
+                    "SELECT `id` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `parent_id` IN ({$in})",
+                    $chunk
+                ));
+            }
+
+            $frontier = [];
+
+            foreach ($children as $child) {
+                if (!isset($all[$child])) {
+                    $all[$child] = true;
+                    $frontier[] = $child;
+                }
+            }
+        }
+
+        return array_map('strval', array_keys($all));
+    }
+
+    /**
+     * Deletes fields with everything that hangs on them, and every post meta row under
+     * any storage key of the given fields. No transaction, no hooks, no cache work: the caller owns all three.
+     *
+     * @internal
+     * @param list<string> $fieldIds top level fields (their children go with them)
+     * @return int how many post meta rows were deleted
+     * @throws \Exception on a database error
+     */
+    public static function deleteFields(array $fieldIds): int
+    {
+        global $wpdb;
+
+        if (empty($fieldIds)) {
+            return 0;
+        }
+
+        $all = self::fieldTree($fieldIds);
+        $keys = [];
+
+        foreach (self::loadFields($fieldIds) as $field) {
+            foreach ($field['storage_keys'] as $key) {
+                $keys[$key] = true;
+            }
+        }
+
+        $valuesDeleted = 0;
+
+        foreach (array_chunk(array_map('strval', array_keys($keys)), 500) as $chunk) {
+            $valuesDeleted += self::write("DELETE FROM `{$wpdb->postmeta}` WHERE `meta_key` IN (" . self::placeholders($chunk) . ")", $chunk);
+        }
+
+        foreach (array_chunk($all, 500) as $chunk) {
+            $in = self::placeholders($chunk);
+            self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION) . "` WHERE `meta_field_id` IN ({$in})", $chunk);
+            self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `id` IN ({$in})", $chunk);
+        }
+
+        return $valuesDeleted;
+    }
+
+    /**
+     * Deletes boxes with whatever is still keyed to them (fields included).
+     *
+     * @internal
+     * @param list<string> $boxIds
+     * @throws \Exception on a database error
+     */
+    public static function deleteBoxes(array $boxIds): void
+    {
+        foreach (array_chunk($boxIds, 500) as $chunk) {
+            $in = self::placeholders($chunk);
+            self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION) . "` WHERE `meta_box_id` IN ({$in})", $chunk);
+            self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `meta_box_id` IN ({$in})", $chunk);
+            self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX) . "` WHERE `id` IN ({$in})", $chunk);
+        }
+    }
+
+    /**
+     * Deletes a group row with its location rules (its boxes go through deleteBoxes()).
+     *
+     * @internal
+     * @param string $groupId
+     * @throws \Exception on a database error
+     */
+    public static function deleteGroupRow(string $groupId): void
+    {
+        $groupBelong = ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG);
+
+        self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_BELONG) . "` WHERE `id` IN (SELECT `belong_id` FROM `{$groupBelong}` WHERE `group_id` = %s)", [$groupId]);
+        self::write("DELETE FROM `{$groupBelong}` WHERE `group_id` = %s", [$groupId]);
+        self::write("DELETE FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP) . "` WHERE `id` = %s", [$groupId]);
+    }
+
+    /**
+     * Of the given ids, those that are fields (at any depth) of this group's boxes.
+     *
+     * @internal
+     * @param string $groupId
+     * @param list<string> $fieldIds
+     * @return list<string>
+     * @throws \RuntimeException on a database error
+     */
+    public static function fieldsOfGroup(string $groupId, array $fieldIds): array
+    {
+        $own = [];
+
+        foreach (array_chunk($fieldIds, 500) as $chunk) {
+            $own = array_merge($own, self::selectColumn(
+                "SELECT f.`id` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` f JOIN `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX) . "` b ON b.`id` = f.`meta_box_id` WHERE b.`group_id` = %s AND f.`id` IN (" . self::placeholders($chunk) . ")",
+                array_merge([$groupId], $chunk)
+            ));
+        }
+
+        return $own;
+    }
+
+    /**
+     * Of the given ids, those that are boxes of this group.
+     *
+     * @internal
+     * @param string $groupId
+     * @param list<string> $boxIds
+     * @return list<string>
+     * @throws \RuntimeException on a database error
+     */
+    public static function boxesOfGroup(string $groupId, array $boxIds): array
+    {
+        $own = [];
+
+        foreach (array_chunk($boxIds, 500) as $chunk) {
+            $own = array_merge($own, self::selectColumn(
+                "SELECT `id` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX) . "` WHERE `group_id` = %s AND `id` IN (" . self::placeholders($chunk) . ")",
+                array_merge([$groupId], $chunk)
+            ));
+        }
+
+        return $own;
+    }
+
+    /**
+     * How many fields (any depth) a box still holds.
+     *
+     * @internal
+     * @param string $boxId
+     * @return int
+     * @throws \RuntimeException on a database error
+     */
+    public static function boxFieldCount(string $boxId): int
+    {
+        return (int) (self::selectColumn(
+            "SELECT COUNT(*) FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `meta_box_id` = %s",
+            [$boxId]
+        )[0] ?? 0);
+    }
+
+    /**
+     * A list of ids from caller input: strings only, each once, in the order sent.
+     *
+     * @internal
+     * @param array<mixed> $ids
+     * @return list<string>
+     */
+    public static function idList(array $ids): array
+    {
+        $list = [];
+
+        foreach ($ids as $id) {
+            if (is_string($id) && $id !== '' && !in_array($id, $list, true)) {
+                $list[] = $id;
+            }
+        }
+
+        return $list;
+    }
 }

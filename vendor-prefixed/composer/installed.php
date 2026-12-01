@@ -4,7 +4,7 @@
     'name' => 'mauretto78/advanced-custom-post-type-lite',
     'pretty_version' => 'dev-master',
     'version' => 'dev-master',
-    'reference' => '7b39ff119d6389a216803c3a50632c3da3fd50f5',
+    'reference' => 'fa8a00a094a43abd71fc9d4ff12ea27feeba0bec',
     'type' => 'wordpress-plugin',
     'install_path' => __DIR__ . '/../',
     'aliases' => 
@@ -33,6 +33,18 @@
       'reference' => 'd11b50ad223250cf17b86e38383413f5a6764bf8',
       'type' => 'library',
       'install_path' => __DIR__ . '/../psr/cache',
+      'aliases' => 
+      array (
+      ),
+      'dev_requirement' => false,
+    ),
+    'psr/container' => 
+    array (
+      'pretty_version' => '1.1.2',
+      'version' => '1.1.2.0',
+      'reference' => '513e0666f7216c7459170d56df27dfcefe1689ea',
+      'type' => 'library',
+      'install_path' => __DIR__ . '/../psr/container',
       'aliases' => 
       array (
       ),

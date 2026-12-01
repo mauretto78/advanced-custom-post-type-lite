@@ -7,6 +7,7 @@ use ACPT_Lite\Core\Helper\Uuid;
 use ACPT_Lite\Core\Models\CustomPostType\CustomPostTypeModel;
 use ACPT_Lite\Core\Models\Settings\SettingsModel;
 use ACPT_Lite\Core\Models\Taxonomy\TaxonomyModel;
+use ACPT_Lite\Core\Repository\AbstractRepository;
 use ACPT_Lite\Core\Repository\CustomPostTypeRepository;
 use ACPT_Lite\Core\Repository\MetaRepository;
 use ACPT_Lite\Core\Repository\TaxonomyRepository;
@@ -572,22 +573,12 @@ class ACPT_Lite_DB
             try {
                 $cacheKey = md5(Strings::removeAllExtraSpaces($preparedQuery));
 
-                // Option 1: suppress file_get_contents warnings from phpfastcache
-                ACPT_Lite_Cache::suppressWarnings();
+                $cachedElement = ACPT_Lite_Cache::quietly(fn () => self::$cache->getItem($cacheKey));
 
-                try {
-                    $cachedElement = self::$cache->getItem($cacheKey);
-                } finally {
-                    ACPT_Lite_Cache::restoreWarnings();
-                }
-
-                // Option 2: treat missing file as a cache miss, clean up stale entry
+                // a miss needs no deleteItem(): getItem() already deleted an expired entry and
+                // save() overwrites an unreadable one. Deleting on every miss only widened the
+                // files driver's races between concurrent requests (#1480).
                 if (!$cachedElement->isHit()) {
-                    try {
-                        self::$cache->deleteItem($cacheKey);
-                    } catch (\Exception $ignored) {
-                    }
-
                     $tag = $cacheTag ? md5($cacheTag) : md5(CallingClass::get());
                     $data = $wpdb->get_results($preparedQuery);
 
@@ -598,7 +589,7 @@ class ACPT_Lite_DB
                     }
 
                     $cachedElement->addTag($tag)->set($data)->expiresAfter($cacheTtl);
-                    self::$cache->save($cachedElement);
+                    ACPT_Lite_Cache::quietly(fn () => self::$cache->save($cachedElement));
                 }
 
                 return $cachedElement->get();
@@ -662,12 +653,7 @@ class ACPT_Lite_DB
             try {
                 $cacheKey = md5(Strings::removeAllExtraSpaces($key));
 
-                ACPT_Lite_Cache::suppressWarnings();
-                try {
-                    self::$cache->deleteItem($cacheKey);
-                } finally {
-                    ACPT_Lite_Cache::restoreWarnings();
-                }
+                ACPT_Lite_Cache::quietly(fn () => self::$cache->deleteItem($cacheKey));
             } catch (\Exception $exception) {
                 // A phpfastcache filesystem hiccup here must never bubble up:
                 // this runs right after a commit()'d write in callers like
@@ -691,14 +677,13 @@ class ACPT_Lite_DB
      */
     public static function invalidateCacheTag(string $tag): void
     {
+        // also with the persistent cache off: the request memo is always on (M16)
+        AbstractRepository::forgetRequestMemo($tag);
+        MetaRepository::forgetDefinitions($tag);
+
         if (self::$cache) {
             try {
-                ACPT_Lite_Cache::suppressWarnings();
-                try {
-                    self::$cache->deleteItemsByTag(md5($tag));
-                } finally {
-                    ACPT_Lite_Cache::restoreWarnings();
-                }
+                ACPT_Lite_Cache::quietly(fn () => self::$cache->deleteItemsByTag(md5($tag)));
             } catch (\Exception $exception) {
                 // Same rationale as invalidateCacheKey() above: never let a
                 // cache-layer error masquerade as the write itself failing.
@@ -725,9 +710,12 @@ class ACPT_Lite_DB
      */
     public static function flushCache(bool $throwOnError = false): bool
     {
+        AbstractRepository::forgetRequestMemo();
+        MetaRepository::forgetDefinitions();
+
         if (self::$cache) {
             try {
-                return (bool) self::$cache->clear();
+                return (bool) ACPT_Lite_Cache::quietly(fn () => self::$cache->clear());
             } catch (\Exception $e) {
                 if ($throwOnError) {
                     throw $e;

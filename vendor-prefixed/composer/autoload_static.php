@@ -4,13 +4,14 @@
 
 namespace ACPT_Lite\Vendor\Composer\Autoload;
 
-class ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a
+class ComposerStaticInit358cffbaa58418324de193528f38b364
 {
     public static $prefixLengthsPsr4 = array (
         'A' =>
         array (
             'ACPT_Lite\\Vendor\\Webmozart\\Assert\\' => 34,
             'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\' => 33,
+            'ACPT_Lite\\Vendor\\Psr\\Container\\' => 31,
             'ACPT_Lite\\Vendor\\Psr\\Cache\\' => 27,
             'ACPT_Lite\\Vendor\\Phpfastcache\\' => 30,
         ),
@@ -24,6 +25,10 @@ class ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a
         'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/simple-cache/src',
+        ),
+        'ACPT_Lite\\Vendor\\Psr\\Container\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/psr/container/src',
         ),
         'ACPT_Lite\\Vendor\\Psr\\Cache\\' =>
         array (
@@ -172,6 +177,9 @@ class ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a
         'ACPT_Lite\\Vendor\\Psr\\Cache\\CacheItemInterface' => __DIR__ . '/..' . '/psr/cache/src/CacheItemInterface.php',
         'ACPT_Lite\\Vendor\\Psr\\Cache\\CacheItemPoolInterface' => __DIR__ . '/..' . '/psr/cache/src/CacheItemPoolInterface.php',
         'ACPT_Lite\\Vendor\\Psr\\Cache\\InvalidArgumentException' => __DIR__ . '/..' . '/psr/cache/src/InvalidArgumentException.php',
+        'ACPT_Lite\\Vendor\\Psr\\Container\\ContainerExceptionInterface' => __DIR__ . '/..' . '/psr/container/src/ContainerExceptionInterface.php',
+        'ACPT_Lite\\Vendor\\Psr\\Container\\ContainerInterface' => __DIR__ . '/..' . '/psr/container/src/ContainerInterface.php',
+        'ACPT_Lite\\Vendor\\Psr\\Container\\NotFoundExceptionInterface' => __DIR__ . '/..' . '/psr/container/src/NotFoundExceptionInterface.php',
         'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\CacheException' => __DIR__ . '/..' . '/psr/simple-cache/src/CacheException.php',
         'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\CacheInterface' => __DIR__ . '/..' . '/psr/simple-cache/src/CacheInterface.php',
         'ACPT_Lite\\Vendor\\Psr\\SimpleCache\\InvalidArgumentException' => __DIR__ . '/..' . '/psr/simple-cache/src/InvalidArgumentException.php',
@@ -184,9 +192,9 @@ class ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit4ca5f3840c292db9b00d5979470afa6a::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit358cffbaa58418324de193528f38b364::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit358cffbaa58418324de193528f38b364::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit358cffbaa58418324de193528f38b364::$classMap;
 
         }, null, ClassLoader::class);
     }

@@ -7036,6 +7036,12 @@ msgstr ""
 msgid "Pick a link"
 msgstr ""
 
+msgid "This table can't be saved: its field input is missing."
+msgstr ""
+
+msgid "\"type\" and \"original_name\" are reserved in a nested repeater"
+msgstr ""
+
 #~ msgid ""
 #~ "You cannot create a foreign key until at least one column index has been "
 #~ "defined. Please create an index first."

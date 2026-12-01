@@ -40,6 +40,33 @@ class MetaDataValidator
     }
 
     /**
+     * The ids of a multi relational field (Post/Term object multi, User multi), sent
+     * either as an array or as a comma-separated string.
+     *
+     * @param mixed $rawData
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function relationalIds($rawData): array
+    {
+        if (is_array($rawData)) {
+            return $rawData;
+        }
+
+        if ($rawData === null) {
+            return [];
+        }
+
+        if (!is_string($rawData) && !is_numeric($rawData)) {
+            return [$rawData];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', (string)$rawData)), static function ($id) {
+            return $id !== '';
+        }));
+    }
+
+    /**
      * Whether a value counts as "not filled in" for a required field.
      * Unlike PHP's empty(), "0", 0 and 0.0 are real values (e.g. a Number field set to zero).
      *

@@ -12,6 +12,10 @@ use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldOptionModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Core\Models\Settings\SettingsModel;
+use ACPT_Lite\Core\Repository\Meta\MetaDefinitionHydrator;
+use ACPT_Lite\Core\Repository\Meta\MetaDefinitionStore;
+use ACPT_Lite\Core\Repository\Meta\MetaDefinitionsUnavailableException;
+use ACPT_Lite\Core\Repository\Meta\VisibleMetaGroups;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
 use ACPT_Lite\Includes\ACPT_Lite_Plugin;
 use ACPT_Lite\Utils\Data\Meta;
@@ -22,6 +26,181 @@ use ACPT_Lite\Utils\Wordpress\Posts;
 
 class MetaRepository extends AbstractRepository
 {
+    /**
+     * Set when the batched loader failed in this request: the legacy hydration serves
+     * the rest of it (cleared by forgetDefinitions()).
+     */
+    private static bool $loaderUnavailable = false;
+
+    /**
+     * The read methods load the meta definitions with MetaDefinitionLoader (12 queries
+     * for the whole site) and serve every read from MetaDefinitionStore (2.1.13). The
+     * legacy per-row hydration stays available for 2.1.13 only, through the
+     * ACPT_LITE_LEGACY_META_LOADER constant or the acpt/meta/legacy_loader filter, and is
+     * used for the rest of a request in which the loader failed.
+     *
+     * @return bool
+     */
+    public static function usesLegacyLoader(): bool
+    {
+        if (self::$loaderUnavailable) {
+            return true;
+        }
+
+        $legacy = defined('ACPT_LITE_LEGACY_META_LOADER') && ACPT_LITE_LEGACY_META_LOADER;
+
+        return function_exists('apply_filters') ? (bool)apply_filters('acpt/meta/legacy_loader', $legacy) : $legacy;
+    }
+
+    /**
+     * Forgets the meta definitions the request holds (rows, built results, visibility
+     * answers). Called by ACPT_Lite_DB::invalidateCacheTag() and ACPT_Lite_DB::flushCache().
+     *
+     * @param string|null $tag the invalidated cache tag; null = everything (flush)
+     */
+    public static function forgetDefinitions(?string $tag = null): void
+    {
+        $forgetRows = ($tag === null || $tag === self::class);
+
+        if (!$forgetRows) {
+            return;
+        }
+
+        $container = ACPT_Lite_Plugin::container();
+
+        if ($forgetRows) {
+            self::$loaderUnavailable = false;
+
+            if ($container->resolved(MetaDefinitionStore::class)) {
+                $container->get(MetaDefinitionStore::class)->forget();
+            }
+
+            if ($container->resolved(VisibleMetaGroups::class)) {
+                $container->get(VisibleMetaGroups::class)->forget();
+            }
+
+            return;
+        }
+
+        if ($container->resolved(MetaDefinitionStore::class)) {
+            $container->get(MetaDefinitionStore::class)->forgetResults();
+        }
+    }
+
+    /**
+     * Serves a read from the store. False when the loader can't read the definitions:
+     * the caller then runs its legacy code (and so does the rest of the request).
+     *
+     * @param string $key
+     * @param callable(MetaDefinitionHydrator): mixed $build
+     * @param mixed $result
+     *
+     * @return bool
+     */
+    private static function fromStore(string $key, callable $build, &$result): bool
+    {
+        try {
+            $result = ACPT_Lite_Plugin::container()->get(MetaDefinitionStore::class)->remember($key, $build);
+
+            return true;
+        } catch (MetaDefinitionsUnavailableException $exception) {
+            do_action("acpt/error", $exception);
+            self::$loaderUnavailable = true;
+
+            return false;
+        }
+    }
+
+    /**
+     * The groups get() selects with `search` or a known `sort` key, in its order: the
+     * name/label order and LIKE follow the column collation, so they stay in SQL.
+     *
+     * @param mixed $id
+     * @param mixed $groupName
+     * @param mixed $search
+     * @param mixed $sort
+     * @param mixed $order
+     *
+     * @return string[]
+     * @throws \Exception
+     */
+    private static function groupIdsInSqlOrder($id, $groupName, $search, $sort, $order): array
+    {
+        $args = [];
+        $sql = "
+            SELECT g.id
+            FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP)."` g
+            LEFT JOIN `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG)."` b ON b.group_id = g.id
+            WHERE 1 = 1
+        ";
+
+        if ($id !== null) {
+            $sql .= " AND g.id = %s";
+            $args[] = $id;
+        }
+
+        if ($groupName !== null) {
+            $sql .= " AND g.group_name = %s";
+            $args[] = $groupName;
+        }
+
+        if ($search !== null) {
+            $sql .= " AND g.group_name LIKE %s";
+            $args[] = "%".$search."%";
+        }
+
+        $sql .= ' GROUP BY g.id';
+        $sql .= self::orderByClause($sort, $order, [
+            'name' => 'g.group_name',
+            'label' => 'g.label',
+        ], 'g.group_name ASC');
+
+        return array_map(function ($row) {
+            return (string)$row->id;
+        }, (array)ACPT_Lite_DB::getResults($sql, $args, 7200, self::class));
+    }
+
+    /**
+     * The fields getMetaFields() selects, in its order (the name order follows the
+     * column collation, so it stays in SQL).
+     *
+     * @param array<int, mixed>|null $types
+     * @param mixed $blockId
+     * @param mixed $sortBy
+     *
+     * @return string[]
+     * @throws \Exception
+     */
+    private static function fieldIdsInSqlOrder($types, $blockId, $sortBy): array
+    {
+        $args = [];
+        $sql = "
+            SELECT f.id
+            FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` f
+            LEFT JOIN `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."` b ON b.id = f.meta_box_id
+            WHERE 1 = 1
+        ";
+
+        if ($types) {
+            $types = array_values((array)$types);
+            $sql .= " AND f.field_type IN (".implode(', ', array_fill(0, count($types), '%s')).")";
+            $args = array_merge($args, $types);
+        }
+
+        if ($blockId) {
+            $sql .= " AND f.block_id = %s";
+            $args[] = $blockId;
+        }
+
+        $sql .= ' GROUP BY f.id' . self::orderByClause($sortBy, 'ASC', [
+            'field_name' => 'f.field_name',
+            'sort' => 'f.sort',
+        ], 'f.field_name ASC') . ';';
+
+        return array_map(function ($row) {
+            return (string)$row->id;
+        }, (array)ACPT_Lite_DB::getResults($sql, $args, 7200, self::class));
+    }
     /**
      * @param array<string, mixed> $args
      * @return int
@@ -488,6 +667,27 @@ class MetaRepository extends AbstractRepository
         $sort = isset($args['sort']) ? $args['sort'] : null;
         $search = isset($args['search']) ? $args['search'] : null;
 
+        if (!self::usesLegacyLoader()) {
+            $key = 'get'.serialize([$id, $groupName, $boxName, $lazy, $excludeField, $clonedFields, $formBuilder, $order, $sort, $search]);
+            $build = function (MetaDefinitionHydrator $hydrator) use ($id, $groupName, $boxName, $lazy, $excludeField, $clonedFields, $formBuilder, $order, $sort, $search) {
+                $orderedGroupIds = ($search !== null || (is_string($sort) && in_array($sort, ['name', 'label'], true)))
+                    ? self::groupIdsInSqlOrder($id, $groupName, $search, $sort, $order)
+                    : null;
+
+                return $hydrator->groups($id, $groupName, $boxName, $lazy, $excludeField, $clonedFields, $formBuilder, $orderedGroupIds);
+            };
+
+            if (self::fromStore($key, $build, $results)) {
+                return ACPT_Lite_Plugin::container()->get(VisibleMetaGroups::class)->filter(
+                    self::withContextLabels($results, $belongsTo, $find),
+                    $belongsTo,
+                    $find,
+                    $postIdFromContext,
+                    ACPT_Lite_Plugin::getRequest()
+                );
+            }
+        }
+
         $results = self::getResults(
             $id,
             $groupName,
@@ -548,22 +748,24 @@ class MetaRepository extends AbstractRepository
         $sort = null,
         $search = null
     ) {
+        // The cache key must use the same checks as the WHERE clause below (#1479):
+        // it used to skip a falsy id/name while the query still filtered on it
+        // (`g.group_name = ''`), so that empty result was cached under the key of
+        // the unfiltered list, and every list read returned no groups until the
+        // entry expired or the cache was flushed. The `_id_`/`_name_` prefixes keep
+        // an id from sharing a key with a group name or a location of the same text.
+        // $belongsTo/$find are not part of the key (M16): the query doesn't filter
+        // on them, so every location used to rebuild (and cache) the same groups,
+        // once per post type and taxonomy in the boot loops. They only label the
+        // fields, which withContextLabels() does on each caller's own copy.
         $cachedId = "meta_get";
 
-        if ($id) {
-            $cachedId .= "_".$id;
+        if ($id !== null) {
+            $cachedId .= "_id_".$id;
         }
 
-        if ($belongsTo) {
-            $cachedId .= "_".$belongsTo;
-        }
-
-        if ($groupName) {
-            $cachedId .= "_".$groupName;
-        }
-
-        if ($find) {
-            $cachedId .= "_".$find;
+        if ($groupName !== null) {
+            $cachedId .= "_name_".$groupName;
         }
 
         if ($lazy) {
@@ -571,11 +773,11 @@ class MetaRepository extends AbstractRepository
         }
 
         if ($boxName) {
-            $cachedId .= "_".$boxName;
+            $cachedId .= "_box_".$boxName;
         }
 
         if ($excludeField) {
-            $cachedId .= "_excludeField";
+            $cachedId .= "_excludeField_".$excludeField;
         }
 
         if ($formBuilder) {
@@ -594,13 +796,28 @@ class MetaRepository extends AbstractRepository
             $cachedId .= "_order_".$order."_sort_".$sort;
         }
 
-        if ($search) {
+        if ($search !== null) {
             $cachedId .= "_search_".$search;
+        }
+
+        $fromMemo = self::fromRequestMemo($cachedId);
+
+        if (is_array($fromMemo)) {
+            return self::withContextLabels($fromMemo, $belongsTo, $find);
         }
 
         $fromCache = self::fromCache($cachedId);
 
-        if ($fromCache !== null) {
+        if (is_array($fromCache)) {
+            // the pool can hand back the same instances to every caller: label a copy
+            if (self::saveInRequestMemo($cachedId, $fromCache)) {
+                $copy = self::fromRequestMemo($cachedId);
+
+                if (is_array($copy)) {
+                    return self::withContextLabels($copy, $belongsTo, $find);
+                }
+            }
+
             return $fromCache;
         }
 
@@ -771,7 +988,7 @@ class MetaRepository extends AbstractRepository
 
                     // Meta box fields
                     foreach ($fields as $fieldIndex => $field) {
-                        $fieldModel = self::hydrateMetaBoxFieldModel($field, $boxModel, $excludeField, $belongsTo, $find, $clonedFields);
+                        $fieldModel = self::hydrateMetaBoxFieldModel($field, $boxModel, $excludeField, null, null, $clonedFields);
 
                         // if is for formBuilder
                         if ($formBuilder) {
@@ -797,7 +1014,75 @@ class MetaRepository extends AbstractRepository
 
         self::saveInCache($cachedId, $results);
 
-        return $results;
+        if (!self::saveInRequestMemo($cachedId, $results)) {
+            return self::withContextLabels($results, $belongsTo, $find);
+        }
+
+        $copy = self::fromRequestMemo($cachedId);
+
+        return self::withContextLabels(is_array($copy) ? $copy : $results, $belongsTo, $find);
+    }
+
+    /**
+     * Labels the fields of a getResults() copy with the caller's location, as
+     * they were labelled when hydrateMetaBoxFieldModel() got $belongsTo/$find:
+     * - each top level field of a box, not its children;
+     * - each field forged by a Clone, with its children and block fields, since
+     *   MetaFieldModel::forgeBy() copied the (already labelled) Clone's labels
+     *   onto the whole forged copy.
+     *
+     * @param MetaGroupModel[] $groups a copy owned by the caller
+     * @param string|null $belongsTo
+     * @param string|null $find
+     *
+     * @return MetaGroupModel[]
+     */
+    private static function withContextLabels(array $groups, $belongsTo, $find): array
+    {
+        if (!$belongsTo && !$find) {
+            return $groups;
+        }
+
+        foreach ($groups as $group) {
+            foreach ($group->getBoxes() as $box) {
+                foreach ($box->getFields() as $field) {
+                    self::setContextLabels($field, $belongsTo, $find, $field->getForgedBy() !== null);
+                }
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @param MetaFieldModel $field
+     * @param string|null $belongsTo
+     * @param string|null $find
+     * @param bool $withDescendants
+     */
+    private static function setContextLabels(MetaFieldModel $field, $belongsTo, $find, bool $withDescendants): void
+    {
+        if ($belongsTo) {
+            $field->setBelongsToLabel($belongsTo);
+        }
+
+        if ($find) {
+            $field->setFindLabel($find);
+        }
+
+        if (!$withDescendants) {
+            return;
+        }
+
+        foreach ($field->getChildren() as $child) {
+            self::setContextLabels($child, $belongsTo, $find, true);
+        }
+
+        foreach ($field->getBlocks() as $block) {
+            foreach ($block->getFields() as $blockField) {
+                self::setContextLabels($blockField, $belongsTo, $find, true);
+            }
+        }
     }
 
     /**
@@ -1089,6 +1374,12 @@ class MetaRepository extends AbstractRepository
      */
     public static function getMetaBoxByName(string $boxName, ?string $groupId = null): ?MetaBoxModel
     {
+        if (!self::usesLegacyLoader() && self::fromStore('boxByName'.serialize([$boxName, $groupId]), function (MetaDefinitionHydrator $hydrator) use ($boxName, $groupId) {
+            return $hydrator->metaBoxByName($boxName, $groupId);
+        }, $result)) {
+            return $result;
+        }
+
         $cachedId = ($groupId ? $groupId . '_' : '') . $boxName;
         $fromCache = self::fromCache($cachedId);
 
@@ -1219,6 +1510,23 @@ class MetaRepository extends AbstractRepository
         $lazy = $args['lazy'] ?? false;
         $forgedBy = $args['forgedBy'] ?? [];
 
+        if (!self::usesLegacyLoader()) {
+            $key = 'fieldByName'.serialize([
+                $boxName,
+                $fieldName,
+                (bool)$lazy,
+                !empty($forgedBy),
+                $forgedBy['box_name'] ?? $forgedBy['boxName'] ?? '',
+                $forgedBy['field_name'] ?? $forgedBy['fieldName'] ?? '',
+            ]);
+
+            if (self::fromStore($key, function (MetaDefinitionHydrator $hydrator) use ($boxName, $fieldName, $lazy, $forgedBy) {
+                return $hydrator->metaFieldByName($boxName, $fieldName, (bool)$lazy, $forgedBy);
+            }, $result)) {
+                return $result;
+            }
+        }
+
         $cachedId = $boxName."_".$fieldName;
 
         if ($lazy) {
@@ -1309,6 +1617,12 @@ class MetaRepository extends AbstractRepository
      */
     public static function getMetaBoxById(string $id, bool $lazy = false): ?MetaBoxModel
     {
+        if (!self::usesLegacyLoader() && self::fromStore('boxById'.serialize([$id, $lazy]), function (MetaDefinitionHydrator $hydrator) use ($id, $lazy) {
+            return $hydrator->metaBoxById($id, $lazy);
+        }, $result)) {
+            return $result;
+        }
+
         // Prefixed (not just the raw $id) because AbstractRepository::fromCache()/saveInCache()
         // hash on the identifier alone, with no per-method/per-type namespacing. Without this,
         // a formId that is coincidentally looked up here AND via getMetaFieldById() (exactly
@@ -1498,6 +1812,12 @@ class MetaRepository extends AbstractRepository
      */
     public static function getMetaFieldById(string $id, bool $lazy = false): ?MetaFieldModel
     {
+        if (!self::usesLegacyLoader() && self::fromStore('fieldById'.serialize([$id, $lazy]), function (MetaDefinitionHydrator $hydrator) use ($id, $lazy) {
+            return $hydrator->metaFieldById($id, $lazy);
+        }, $result)) {
+            return $result;
+        }
+
         // Prefixed for the same reason as getMetaBoxById()'s cache key — see the comment there.
         $cachedId = "field_".$id;
 
@@ -1649,6 +1969,12 @@ class MetaRepository extends AbstractRepository
         $lazy = isset($args['lazy']) ? $args['lazy'] : false;
         $types = isset($args['types']) ? $args['types'] : null;
         $blockId = isset($args['blockId']) ? $args['blockId'] : null;
+
+        if (!self::usesLegacyLoader() && self::fromStore('fields'.serialize([$sortBy, $types, $blockId, $lazy]), function (MetaDefinitionHydrator $hydrator) use ($sortBy, $types, $blockId, $lazy) {
+            return $hydrator->metaFields(self::fieldIdsInSqlOrder($types, $blockId, $sortBy), (bool)$lazy);
+        }, $result)) {
+            return $result;
+        }
 
         $cachedId = "meta_get_fields";
 

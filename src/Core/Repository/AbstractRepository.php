@@ -3,6 +3,7 @@
 namespace ACPT_Lite\Core\Repository;
 
 use ACPT_Lite\Core\Validators\ArgumentsArrayValidator;
+use ACPT_Lite\Includes\ACPT_Lite_Cache;
 use ACPT_Lite\Core\ValueObjects\BrokenEntityObject;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
 use ACPT_Lite\Includes\ACPT_Lite_Plugin;
@@ -12,6 +13,78 @@ abstract class AbstractRepository
 {
     public const CACHE_KEY_PREFIX = "AbstractRepository_";
     public const CACHE_TTL = 3600; // 1 hour
+
+    /**
+     * Per-request copies of repository results, in front of the persistent cache
+     * (M16, #1455): with the ACPT cache off (or a pool that fails to build) the
+     * boot loops rebuilt every meta group once per post type and taxonomy, about
+     * 90k queries per admin page.
+     *
+     * Values are stored serialized, so every read gets its own copy: callers
+     * change the models they get (setBelongsToLabel(), visibility checks), and a
+     * shared instance would carry one caller's changes into the next.
+     *
+     * Cleared together with the persistent cache, by ACPT_Lite_DB::invalidateCacheTag()
+     * (one repository) and ACPT_Lite_DB::flushCache() (all), whether or not the
+     * persistent cache is enabled.
+     *
+     * @var array<string, array<string, string>> repository class => identifier => serialized value
+     */
+    private static array $requestMemo = [];
+
+    /**
+     * @param string $identifier
+     *
+     * @return mixed|null a fresh copy, or null when nothing is stored
+     */
+    protected static function fromRequestMemo(string $identifier)
+    {
+        if (!isset(self::$requestMemo[static::class][$identifier])) {
+            return null;
+        }
+
+        try {
+            return unserialize(self::$requestMemo[static::class][$identifier]);
+        } catch (\Throwable $exception) {
+            unset(self::$requestMemo[static::class][$identifier]);
+            do_action("acpt/error", $exception);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param string $identifier
+     * @param mixed $value
+     *
+     * @return bool false when the value can't be stored (not serializable)
+     */
+    protected static function saveInRequestMemo(string $identifier, $value): bool
+    {
+        try {
+            self::$requestMemo[static::class][$identifier] = serialize($value);
+
+            return true;
+        } catch (\Throwable $exception) {
+            do_action("acpt/error", $exception);
+
+            return false;
+        }
+    }
+
+    /**
+     * @param string|null $repositoryClass null forgets every repository's copies
+     */
+    public static function forgetRequestMemo(?string $repositoryClass = null): void
+    {
+        if ($repositoryClass === null) {
+            self::$requestMemo = [];
+
+            return;
+        }
+
+        unset(self::$requestMemo[$repositoryClass]);
+    }
 
     /**
      * @param array<string, mixed> $mandatoryKeys
@@ -43,7 +116,7 @@ abstract class AbstractRepository
 
         try {
             $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
-            $cachedElement = $cache->getItem($cacheKey);
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
                 return null;
@@ -76,10 +149,10 @@ abstract class AbstractRepository
 
         try {
             $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
-            $cachedElement = $cache->getItem($cacheKey);
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
             $tag = md5(static::class);
             $cachedElement->addTag($tag)->set($value)->expiresAfter(self::CACHE_TTL);
-            $cache->save($cachedElement);
+            ACPT_Lite_Cache::quietly(fn () => $cache->save($cachedElement));
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
         } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {

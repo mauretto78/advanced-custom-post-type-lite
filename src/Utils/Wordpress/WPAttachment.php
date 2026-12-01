@@ -263,13 +263,13 @@ class WPAttachment implements \JsonSerializable
 
         try {
             $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
-            $cachedElement = $cache->getItem($cacheKey);
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
                 return false;
             }
 
-            return $cache->deleteItem($cacheKey);
+            return ACPT_Lite_Cache::quietly(fn () => $cache->deleteItem($cacheKey));
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
 
@@ -296,13 +296,7 @@ class WPAttachment implements \JsonSerializable
         try {
             $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
 
-            ACPT_Lite_Cache::suppressWarnings();
-
-            try {
-                $cachedElement = $cache->getItem($cacheKey);
-            } finally {
-                ACPT_Lite_Cache::restoreWarnings();
-            }
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
                 return null;
@@ -336,16 +330,10 @@ class WPAttachment implements \JsonSerializable
 
         try {
             $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
-            ACPT_Lite_Cache::suppressWarnings();
-
-            try {
-                $cachedElement = $cache->getItem($cacheKey);
-                $tag = md5(WPAttachment::class);
-                $cachedElement->addTag($tag)->set($attachment)->expiresAfter(self::CACHE_TTL);
-                $cache->save($cachedElement);
-            } finally {
-                ACPT_Lite_Cache::restoreWarnings();
-            }
+            $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
+            $tag = md5(WPAttachment::class);
+            $cachedElement->addTag($tag)->set($attachment)->expiresAfter(self::CACHE_TTL);
+            ACPT_Lite_Cache::quietly(fn () => $cache->save($cachedElement));
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
         } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {

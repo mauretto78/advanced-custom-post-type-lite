@@ -99,17 +99,107 @@ abstract class AbstractMetaSync
     }
 
     /**
-     * @param string $oldBoxName
-     * @param string $newBoxName
+     * The SET and WHERE of the query that moves the values of a renamed box (every key starting
+     * with `<key prefix><old box>_`) to `<key prefix><new box>_`, or null when the name is the same.
      *
-     * @return array<string>
+     * Only the leading prefix is rewritten, and it is compared byte for byte. The old query ran
+     * `REPLACE(key, '<old>_', '<new>_') WHERE key LIKE '<old>_%'`: `_` is a LIKE wildcard (box
+     * "my_box" also matched "myXboxY..."), the collation ignores case, and REPLACE rewrote every
+     * occurrence inside the key, not just the prefix (#1455, found with L7).
+     *
+     * Keys of another box whose name starts with `<old box>_` (box "info" and box "info_extra")
+     * are left alone, unless the renamed box has a field whose key starts the same way.
+     *
+     * @param string $column     the key column, e.g. `pm.meta_key`
+     * @param string $boxId
+     * @param string $oldBoxName the stored (pre-save) name
+     * @param string $newBoxName
+     * @param string $keyPrefix  what comes before the box name in the key (option pages: `<menu slug>_`)
+     *
+     * @return array{set: string, where: string, args: array<int, string|int>}|null args: SET's, then WHERE's
+     * @throws \Exception
      */
-    protected static function changedBoxNames($oldBoxName, $newBoxName)
+    protected static function renameBoxKeys(string $column, string $boxId, string $oldBoxName, string $newBoxName, string $keyPrefix = ''): ?array
     {
+        global $wpdb;
+
+        $oldBoxKey = Strings::toDBFormat($oldBoxName).'_';
+        $newBoxKey = Strings::toDBFormat($newBoxName).'_';
+
+        if ($oldBoxKey === $newBoxKey) {
+            return null;
+        }
+
+        $oldKey = $keyPrefix.$oldBoxKey;
+        $newKey = $keyPrefix.$newBoxKey;
+        $length = mb_strlen($oldKey);
+
+        $set = "{$column} = CONCAT(%s, SUBSTRING({$column}, %d))";
+        $where = "{$column} LIKE %s AND CAST(LEFT({$column}, %d) AS BINARY) = CAST(%s AS BINARY)";
+        $whereArgs = [$wpdb->esc_like($oldKey).'%', $length, $oldKey];
+
+        foreach (self::otherBoxKeysStartingWith($boxId, $oldBoxKey) as $otherBoxKey) {
+            $where .= " AND CAST(LEFT({$column}, %d) AS BINARY) != CAST(%s AS BINARY)";
+            $whereArgs[] = mb_strlen($keyPrefix.$otherBoxKey);
+            $whereArgs[] = $keyPrefix.$otherBoxKey;
+        }
+
         return [
-            'newKey' => Strings::toDBFormat($newBoxName).'_',
-            'oldKey' => Strings::toDBFormat($oldBoxName).'_',
+            'set' => $set,
+            'where' => $where,
+            'args' => array_merge([$newKey, $length + 1], $whereArgs),
         ];
+    }
+
+    /**
+     * `<name>_` of the other boxes whose keys start with `$oldBoxKey`, minus those the renamed box's
+     * own top-level fields also start with (box "info" with a field "extra_phone" owns
+     * `info_extra_phone` even when a box "info_extra" exists).
+     *
+     * @param string $boxId
+     * @param string $oldBoxKey `<old box>_`
+     *
+     * @return array<int, string>
+     * @throws \Exception
+     */
+    private static function otherBoxKeysStartingWith(string $boxId, string $oldBoxKey): array
+    {
+        $boxes = ACPT_Lite_DB::getResults("
+            SELECT id, meta_box_name FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."`
+        ", [], 0, null, true);
+
+        $otherBoxKeys = [];
+
+        foreach (is_array($boxes) ? $boxes : [] as $box) {
+            /** @var \stdClass $box */
+            $otherBoxKey = Strings::toDBFormat((string)$box->meta_box_name).'_';
+
+            if ((string)$box->id !== $boxId && $otherBoxKey !== $oldBoxKey && strpos($otherBoxKey, $oldBoxKey) === 0) {
+                $otherBoxKeys[$otherBoxKey] = $otherBoxKey;
+            }
+        }
+
+        if (empty($otherBoxKeys)) {
+            return [];
+        }
+
+        $fields = ACPT_Lite_DB::getResults("
+            SELECT field_name FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."`
+            WHERE meta_box_id = %s AND parent_id IS NULL AND block_id IS NULL
+        ", [$boxId], 0, null, true);
+
+        foreach (is_array($fields) ? $fields : [] as $field) {
+            /** @var \stdClass $field */
+            $ownKey = $oldBoxKey.Strings::toDBFormat((string)$field->field_name);
+
+            foreach ($otherBoxKeys as $otherBoxKey) {
+                if (strpos($ownKey, $otherBoxKey) === 0) {
+                    unset($otherBoxKeys[$otherBoxKey]);
+                }
+            }
+        }
+
+        return array_values($otherBoxKeys);
     }
 
     /**
