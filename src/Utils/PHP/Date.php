@@ -22,27 +22,25 @@ class Date
             $dateFormats = $formats['dateFormats'];
 
             foreach ($dateFormats as $format) {
-                $dateTime = \DateTime::createFromFormat($format, $date);
+                $dateTime = self::fromExactFormat($format, $date);
 
-                if ($dateTime instanceof \DateTime && $dateTime->format($format) === $date) {
+                if ($dateTime !== null) {
                     return $dateTime;
                 }
 
                 foreach ($timeFormats as $timeFormat) {
-                    $completeFormat = $format . " " . $timeFormat;
-                    $dateTime = \DateTime::createFromFormat($completeFormat, $date);
+                    $dateTime = self::fromExactFormat($format . " " . $timeFormat, $date);
 
-                    if ($dateTime instanceof \DateTime && $dateTime->format($completeFormat) === $date) {
+                    if ($dateTime !== null) {
                         return $dateTime;
                     }
                 }
             }
 
             foreach ($timeFormats as $timeFormat) {
-                $completeFormat = $timeFormat;
-                $dateTime = \DateTime::createFromFormat($completeFormat, $date);
+                $dateTime = self::fromExactFormat($timeFormat, $date);
 
-                if ($dateTime instanceof \DateTime && $dateTime->format($completeFormat) === $date) {
+                if ($dateTime !== null) {
                     return $dateTime;
                 }
             }
@@ -51,6 +49,21 @@ class Date
         }
 
         return null;
+    }
+
+    /**
+     * The date parsed with $format, if formatting it back gives the same string.
+     *
+     * @param string $format
+     * @param string $date
+     *
+     * @return \DateTime|null
+     */
+    private static function fromExactFormat(string $format, string $date): ?\DateTime
+    {
+        $dateTime = \DateTime::createFromFormat($format, $date);
+
+        return ($dateTime instanceof \DateTime && $dateTime->format($format) === $date) ? $dateTime : null;
     }
 
     /**

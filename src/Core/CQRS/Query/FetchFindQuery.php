@@ -32,8 +32,6 @@ class FetchFindQuery implements QueryInterface
      */
     public function execute(): string
     {
-        $return = '';
-
         // Prevent any error if one of those functions is undefined:
         if (!function_exists('get_post')) {
             include_once(ABSPATH . 'wp-includes/post.php');
@@ -51,30 +49,26 @@ class FetchFindQuery implements QueryInterface
 
             case BelongsTo::PARENT_POST_ID:
             case BelongsTo::POST_ID:
-                $return = get_the_title($this->id);
-                break;
+                return get_the_title($this->id);
 
             case BelongsTo::TERM_ID:
             case BelongsTo::POST_TAX:
                 $term = get_term($this->id);
-                $return = ($term instanceof \WP_Term) ? $term->name : '';
-                break;
+
+                return ($term instanceof \WP_Term) ? $term->name : '';
 
             case BelongsTo::POST_CAT:
-                $return = get_cat_name($this->id);
-                break;
+                return get_cat_name($this->id);
 
             case BelongsTo::POST_TEMPLATE:
-                $templates = wp_get_theme()->get_page_templates();
-                $return = $templates[$this->id] ?? '';
-                break;
+                return wp_get_theme()->get_page_templates()[$this->id] ?? '';
 
             case BelongsTo::USER_ID:
                 $user = get_user_by('id', $this->id);
-                $return = ($user instanceof \WP_User) ? $user->display_name : '';
-                break;
+
+                return ($user instanceof \WP_User) ? $user->display_name : '';
         }
 
-        return $return;
+        return '';
     }
 }

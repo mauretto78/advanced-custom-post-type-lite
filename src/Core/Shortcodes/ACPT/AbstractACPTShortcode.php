@@ -66,25 +66,11 @@ abstract class AbstractACPTShortcode
                 return null;
             }
 
-            $blockName = isset($atts['block_name']) ? $atts['block_name'] : null;
-            $blockIndex = isset($atts['block_index']) ? $atts['block_index'] : null;
-            $width = isset($atts['width']) ? $atts['width'] : null;
-            $height = isset($atts['height']) ? $atts['height'] : null;
-            $target = isset($atts['target']) ? $atts['target'] : null;
-            $phoneFormat = isset($atts['phone-format']) ? $atts['phone-format'] : null;
-            $dateFormat = isset($atts['date-format']) ? $atts['date-format'] : null;
-            $timeFormat = isset($atts['time-format']) ? $atts['time-format'] : null;
-            $elements = isset($atts['elements']) ? $atts['elements'] : null;
-            $preview = (isset($atts['preview']) && $atts['preview'] === 'true') ? true : false;
-            $parent = (isset($atts['parent'])) ? $atts['parent'] : null;
-            $index = (isset($atts['index'])) ? $atts['index'] : null;
-            $render = (isset($atts['render'])) ? $atts['render'] : null;
-            $list = (isset($atts['list'])) ? $atts['list'] : null;
-            $separator = (isset($atts['separator'])) ? $atts['separator'] : null;
-            $classes = (isset($atts['classes'])) ? $atts['classes'] : null;
-            $adminView = (isset($atts['admin_view'])) ? $atts['admin_view'] : null;
-            $sort = (isset($atts['sort'])) ? $atts['sort'] : null;
-            $productAttr = (isset($atts['attr'])) ? $atts['attr'] : null;
+            $blockName = $atts['block_name'] ?? null;
+            $blockIndex = $atts['block_index'] ?? null;
+            $parent = $atts['parent'] ?? null;
+            $index = $atts['index'] ?? null;
+            $productAttr = $atts['attr'] ?? null;
 
             if ($parent) {
                 if (empty($productAttr)) {
@@ -145,13 +131,15 @@ abstract class AbstractACPTShortcode
                 }
 
                 if ($blockName !== null && $blockIndex !== null) {
+                    $dbField = Strings::toDBFormat($field);
+
                     if (isset($groupRawValue['blocks']) &&
                        isset($groupRawValue['blocks'][$blockIndex]) &&
                        isset($groupRawValue['blocks'][$blockIndex][$blockName]) &&
-                       isset($groupRawValue['blocks'][$blockIndex][$blockName][Strings::toDBFormat($field)]) &&
-                       isset($groupRawValue['blocks'][$blockIndex][$blockName][Strings::toDBFormat($field)][$index])
+                       isset($groupRawValue['blocks'][$blockIndex][$blockName][$dbField]) &&
+                       isset($groupRawValue['blocks'][$blockIndex][$blockName][$dbField][$index])
                     ) {
-                        $data = $groupRawValue['blocks'][$blockIndex][$blockName][Strings::toDBFormat($field)][$index];
+                        $data = $groupRawValue['blocks'][$blockIndex][$blockName][$dbField][$index];
                         $type = $data['type'];
                     }
                 }
@@ -177,28 +165,28 @@ abstract class AbstractACPTShortcode
                 $payload->field         = $field;
                 $payload->belongsTo     = $belongsTo;
                 $payload->find          = $find;
-                $payload->width         = $width;
-                $payload->height        = $height;
-                $payload->target        = $target;
-                $payload->phoneFormat   = $phoneFormat;
-                $payload->dateFormat    = $dateFormat;
-                $payload->timeFormat    = $timeFormat;
-                $payload->elements      = $elements;
-                $payload->preview       = $preview;
+                $payload->width         = $atts['width'] ?? null;
+                $payload->height        = $atts['height'] ?? null;
+                $payload->target        = $atts['target'] ?? null;
+                $payload->phoneFormat   = $atts['phone-format'] ?? null;
+                $payload->dateFormat    = $atts['date-format'] ?? null;
+                $payload->timeFormat    = $atts['time-format'] ?? null;
+                $payload->elements      = $atts['elements'] ?? null;
+                $payload->preview       = isset($atts['preview']) && $atts['preview'] === 'true';
                 $payload->parent        = $parent;
                 $payload->index         = $index;
                 $payload->blockIndex    = $blockIndex;
                 $payload->blockName     = $blockName;
-                $payload->render        = $render;
-                $payload->classes       = $classes;
-                $payload->list          = $list;
-                $payload->separator     = $separator;
-                $payload->adminView     = $adminView;
-                $payload->sort          = $sort;
+                $payload->render        = $atts['render'] ?? null;
+                $payload->classes       = $atts['classes'] ?? null;
+                $payload->list          = $atts['list'] ?? null;
+                $payload->separator     = $atts['separator'] ?? null;
+                $payload->adminView     = $atts['admin_view'] ?? null;
+                $payload->sort          = $atts['sort'] ?? null;
                 $payload->isProductAttr = !empty($productAttr);
                 $payload->productAttrId = $productAttr;
 
-                $field = self::getField($type, $payload);
+                $field = $this->getField($type, $payload);
 
                 if (!empty($data)) {
                     $field->setData($data);

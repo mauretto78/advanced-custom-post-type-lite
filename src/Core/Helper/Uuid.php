@@ -81,7 +81,7 @@ class Uuid
     }
 
     /**
-     * @return string|null
+     * @return string
      */
     public function __toString()
     {
@@ -234,19 +234,11 @@ class Uuid
      */
     public static function isV1Valid($uuid): bool
     {
-        if ($uuid instanceof self) {
-            $uuid = (string) $uuid;
-        }
-
-        if (!is_string($uuid)) {
+        if (null === $uuid = self::toUuidString($uuid)) {
             return false;
         }
 
-        $re = '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-1[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/m';
-
-        preg_match_all($re, $uuid, $matches, PREG_SET_ORDER, 0);
-
-        return !empty($matches);
+        return (bool) preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-1[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/m', $uuid);
     }
 
     /**
@@ -256,19 +248,11 @@ class Uuid
      */
     public static function isV4Valid($uuid): bool
     {
-        if ($uuid instanceof self) {
-            $uuid = (string) $uuid;
-        }
-
-        if (!is_string($uuid)) {
+        if (null === $uuid = self::toUuidString($uuid)) {
             return false;
         }
 
-        if (!preg_match('/^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i', $uuid)) {
-            return false;
-        }
-
-        return true;
+        return (bool) preg_match('/^[0-9A-F]{8}-[0-9A-F]{4}-[4][0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12}$/i', $uuid);
     }
 
     /**
@@ -278,17 +262,11 @@ class Uuid
      */
     public static function isV7Valid($uuid): bool
     {
-        if ($uuid instanceof self) {
-            $uuid = (string) $uuid;
-        }
-        if (!is_string($uuid)) {
+        if (null === $uuid = self::toUuidString($uuid)) {
             return false;
         }
 
-        $re = '/^[0-9(a-f|A-F)]{8}-[0-9(a-f|A-F)]{4}-7[0-9(a-f|A-F)]{3}-[89ab][0-9(a-f|A-F)]{3}-[0-9(a-f|A-F)]{12}$/m';
-        preg_match_all($re, $uuid, $matches, PREG_SET_ORDER, 0);
-
-        if (empty($matches)) {
+        if (!preg_match('/^[0-9(a-f|A-F)]{8}-[0-9(a-f|A-F)]{4}-7[0-9(a-f|A-F)]{3}-[89ab][0-9(a-f|A-F)]{3}-[0-9(a-f|A-F)]{12}$/m', $uuid)) {
             return false;
         }
 
@@ -300,6 +278,20 @@ class Uuid
         } catch (\Exception $exception) {
             return false;
         }
+    }
+
+    /**
+     * @param mixed $uuid
+     *
+     * @return string|null The UUID as a string, null if it is neither a string nor a Uuid
+     */
+    private static function toUuidString($uuid): ?string
+    {
+        if ($uuid instanceof self) {
+            return (string) $uuid;
+        }
+
+        return is_string($uuid) ? $uuid : null;
     }
 
     /**

@@ -80,7 +80,7 @@ class CommentMetaGroupGenerator extends AbstractGenerator
         $this->adminInit(function () {
             if (isset($_GET['c'])) {
                 $commentId = filter_input(INPUT_GET, 'c', FILTER_VALIDATE_INT) ?: null;
-                $boxLabel = (!empty($this->groupModel->getLabel())) ? $this->groupModel->getLabel() : $this->groupModel->getName();
+                $boxLabel = $this->groupModel->getLabel() ?: $this->groupModel->getName();
                 $idBox = 'acpt_metabox_'. Strings::toDBFormat($this->groupModel->getName());
 
                 $metaFields = [];
@@ -94,15 +94,7 @@ class CommentMetaGroupGenerator extends AbstractGenerator
                         $idBox,
                         $boxLabel,
                         function ($comment) use ($metaFields) {
-                            foreach ($metaFields as $row) {
-                                echo "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                                foreach ($row['fields'] as $field) {
-                                    echo $field;
-                                }
-
-                                echo "</div>";
-                            }
+                            echo $this->fieldRowsHtml($metaFields);
                         },
                         'comment',
                         'normal',
@@ -123,7 +115,7 @@ class CommentMetaGroupGenerator extends AbstractGenerator
         $this->adminInit(function () {
             if (isset($_GET['c'])) {
                 $commentId = filter_input(INPUT_GET, 'c', FILTER_VALIDATE_INT) ?: null;
-                $boxLabel = (!empty($this->groupModel->getLabel())) ? $this->groupModel->getLabel() : $this->groupModel->getName();
+                $boxLabel = $this->groupModel->getLabel() ?: $this->groupModel->getName();
                 $idBox = 'acpt_metabox_'. Strings::toDBFormat($this->groupModel->getName());
                 $boxRows = $this->boxRows($this->groupModel->getBoxes(), $commentId);
 
@@ -197,7 +189,7 @@ class CommentMetaGroupGenerator extends AbstractGenerator
         $this->adminInit(function () {
             if (isset($_GET['c'])) {
                 $commentId = filter_input(INPUT_GET, 'c', FILTER_VALIDATE_INT) ?: null;
-                $boxLabel = (!empty($this->groupModel->getLabel())) ? $this->groupModel->getLabel() : $this->groupModel->getName();
+                $boxLabel = $this->groupModel->getLabel() ?: $this->groupModel->getName();
                 $idBox = 'acpt_metabox_'. Strings::toDBFormat($this->groupModel->getName());
                 $boxRows = $this->boxRows($this->groupModel->getBoxes(), $commentId);
 

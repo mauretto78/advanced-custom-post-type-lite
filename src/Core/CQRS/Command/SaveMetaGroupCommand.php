@@ -59,7 +59,6 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
         $data = $this->data;
         $arrayOfGroupNames = [];
         $arrayOfBoxNames = [];
-        $arrayOfFieldNames = [];
         $arrayOfBlockNames = [];
         $ids = [];
 
@@ -69,25 +68,11 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
             }
         }
 
-        $groupName  = Sluggify::slug($data['name']);
-
-        if (isset($data['id'])) {
-            $groupId = $data['id'];
-
-            if (isset($data['new_name'])) {
-                $groupName  = Sluggify::slug($data['new_name']);
-            }
-
-            if (isset($data['newName'])) {
-                $groupName  = Sluggify::slug($data['newName']);
-            }
-        } else {
-            $groupId = Uuid::v4();
-        }
-
-        $groupLabel  = isset($data['label']) ? $data['label'] : null;
-        $boxes  = isset($data['boxes']) ? $data['boxes'] : [];
-        $belongs = isset($data['belongs']) ? $data['belongs'] : [];
+        $groupName = $this->renamed(Sluggify::slug($data['name']), $data, isset($data['id']));
+        $groupId = $data['id'] ?? Uuid::v4();
+        $groupLabel = $data['label'] ?? null;
+        $boxes = $data['boxes'] ?? [];
+        $belongs = $data['belongs'] ?? [];
 
         // Site-wide uniqueness seed for box/field names (mirrors $arrayOfGroupNames above):
         // collect the ids of every box/field already present in this payload (i.e. existing
@@ -186,11 +171,11 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
             'display' => ($data['display'] ?? MetaGroupDisplay::STANDARD),
         ]);
 
-        if (isset($data['priority']) && !empty($data['priority'])) {
+        if (!empty($data['priority'])) {
             $groupModel->setPriority($data['priority']);
         }
 
-        if (isset($data['context']) && !empty($data['context'])) {
+        if (!empty($data['context'])) {
             $groupModel->setContext($data['context']);
         }
 
@@ -235,11 +220,11 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
 
                 try {
                     $belongModel = BelongModel::hydrateFromArray([
-                        'id' => (isset($belong['id']) ? $belong['id'] : Uuid::v4()),
-                        'belongsTo' => @$belongsTo,
+                        'id' => $belong['id'] ?? Uuid::v4(),
+                        'belongsTo' => $belongsTo,
                         'operator' => $operator,
                         'find' => $find,
-                        'logic' => (isset($belong['logic']) ? $belong['logic'] : null),
+                        'logic' => $belong['logic'] ?? null,
                         'sort' => ($belongIndex+1),
                     ]);
 
@@ -269,13 +254,7 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
             // name performed before this command ever ran — either way, a
             // `new_name` here means "rename it", not just "this happens to also
             // be a fresh box that shares the current name".
-            if ((isset($savedBox) || isset($box['id'])) && isset($box['new_name'])) {
-                $boxName = Sluggify::slug($box['new_name']);
-            }
-
-            if ((isset($savedBox) || isset($box['id'])) && isset($box['newName'])) {
-                $boxName = Sluggify::slug($box['newName']);
-            }
+            $boxName = $this->renamed($boxName, $box, isset($savedBox) || isset($box['id']));
 
             $boxModel = MetaBoxModel::hydrateFromArray([
                 'id' => $boxId,
@@ -319,13 +298,7 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
                     // regardless of whether that id came from the caller directly
                     // or (as with save_acpt_meta_field()'s merge-with-existing fix)
                     // from a lookup by name performed before this command ever ran.
-                    if ((isset($savedField) || isset($field['id'])) && isset($field['new_name'])) {
-                        $fieldName = Sluggify::slug($field['new_name']);
-                    }
-
-                    if ((isset($savedField) || isset($field['id'])) && isset($field['newName'])) {
-                        $fieldName = Sluggify::slug($field['newName']);
-                    }
+                    $fieldName = $this->renamed($fieldName, $field, isset($savedField) || isset($field['id']));
 
                     $field['id'] = $fieldId;
                     $field['sort'] = ($fieldIndex+1);
@@ -362,6 +335,29 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
         do_action("acpt/meta_group/save", $this, $groupModel);
 
         return $groupId;
+    }
+
+    /**
+     * The new name (`new_name`, then `newName`) of an existing group, box or field, slugged;
+     * otherwise its current slug.
+     *
+     * @param string               $slug
+     * @param array<string, mixed> $item
+     * @param bool                 $exists
+     *
+     * @return string
+     */
+    private function renamed(string $slug, array $item, bool $exists): string
+    {
+        if ($exists && isset($item['new_name'])) {
+            $slug = Sluggify::slug($item['new_name']);
+        }
+
+        if ($exists && isset($item['newName'])) {
+            $slug = Sluggify::slug($item['newName']);
+        }
+
+        return $slug;
     }
 
     /**
@@ -456,25 +452,23 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
      */
     private function recursiveSetArrayOfBlockNames($fields, $allNames, &$arrayOfBlockNames): void
     {
-        if (is_array($fields) && !empty($fields)) {
-            foreach ($fields as $field) {
-                $fieldNamesCopy = [];
-                $this->getAllFieldNames($field, $fieldNamesCopy);
+        if (!is_array($fields)) {
+            return;
+        }
 
-                $blockNamesCopy = [];
-                $this->getAllBlockNames($field, $blockNamesCopy);
+        foreach ($fields as $field) {
+            $fieldNamesCopy = [];
+            $this->getAllFieldNames($field, $fieldNamesCopy);
 
-                if (isset($allNames['blocks']) && !empty($allNames['blocks']) && !empty($fieldNamesCopy)) {
-                    $diff = [];
-                    foreach ($allNames['blocks'] as $index => $allNamesField) {
-                        if (isset($fieldNamesCopy[$index])) {
-                            $diff[] = array_diff($allNames['blocks'][$index], $fieldNamesCopy[$index]);
-                        }
+            if (!empty($allNames['blocks']) && !empty($fieldNamesCopy)) {
+                $diff = [];
+                foreach ($allNames['blocks'] as $index => $blockRow) {
+                    if (isset($fieldNamesCopy[$index])) {
+                        $diff[] = array_diff($blockRow, $fieldNamesCopy[$index]);
                     }
-
-                    $diff = Arrays::reindex($diff);
-                    $arrayOfBlockNames = array_merge($arrayOfBlockNames, $diff);
                 }
+
+                $arrayOfBlockNames = array_merge($arrayOfBlockNames, Arrays::reindex($diff));
             }
         }
     }
@@ -503,30 +497,6 @@ class SaveMetaGroupCommand implements CommandInterface, LogFormatInterface
                 if (!empty($block['fields'])) {
                     foreach ($block['fields'] as $child) {
                         $this->getAllFieldNames($child, $fieldNames);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * @param array<string, mixed> $field
-     * @param array<int, mixed>   &$blockNames
-     */
-    private function getAllBlockNames(array $field, array &$blockNames): void
-    {
-        if (!empty($field['blocks'])) {
-            foreach ($field['blocks'] as $block) {
-                if (isset($block['id'])) {
-                    $blockNames[] = [
-                        'id' => $block['id'],
-                        'name' => $block['name'],
-                    ];
-                }
-
-                if (!empty($block['fields'])) {
-                    foreach ($block['fields'] as $child) {
-                        $this->getAllBlockNames($child, $blockNames);
                     }
                 }
             }

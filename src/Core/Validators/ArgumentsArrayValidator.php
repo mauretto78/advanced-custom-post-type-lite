@@ -33,16 +33,8 @@ class ArgumentsArrayValidator
             $this->errors = [];
         }
 
-        $normalizedKeys = [];
-        $normalizedArgs = [];
-
-        foreach ($keys as $key => $values) {
-            $normalizedKeys[Strings::toCamelCase($key)] = $values;
-        }
-
-        foreach ($args as $key => $values) {
-            $normalizedArgs[Strings::toCamelCase($key)] = $values;
-        }
+        $normalizedKeys = self::camelCaseKeys($keys);
+        $normalizedArgs = self::camelCaseKeys($args);
 
         foreach ($normalizedKeys as $key => $values) {
             if (
@@ -62,15 +54,9 @@ class ArgumentsArrayValidator
                 }
 
                 if (isset($values['enum'])) {
-                    if (is_array($value)) {
-                        foreach ($value as $v) {
-                            if (!in_array($v, $values['enum'])) {
-                                $this->errors[] = '`' .$v . '` is not allowed value (allowed:'.implode(',', $types).').';
-                            }
-                        }
-                    } else {
-                        if (!in_array($value, $values['enum'])) {
-                            $this->errors[] = '`' .$value . '` is not allowed value (allowed:'.implode(',', $types).').';
+                    foreach ((is_array($value) ? $value : [$value]) as $v) {
+                        if (!in_array($v, $values['enum'])) {
+                            $this->errors[] = '`' .$v . '` is not allowed value (allowed:'.implode(',', $types).').';
                         }
                     }
                 }
@@ -82,7 +68,7 @@ class ArgumentsArrayValidator
                 }
 
                 if (isset($values['rules']) && $get_type === 'array') {
-                    $this->validate($values['rules'], $normalizedArgs[$key], true);
+                    $this->validate($values['rules'], $value, true);
                 }
             }
         }
@@ -101,6 +87,22 @@ class ArgumentsArrayValidator
      */
     public function errorMessage(): string
     {
-        return static::class . ': '.Translator::translate('Invalid data provided').'. Errors: {' . implode(", ", self::getErrors()) . '}';
+        return static::class . ': '.Translator::translate('Invalid data provided').'. Errors: {' . implode(", ", $this->errors) . '}';
+    }
+
+    /**
+     * @param array<string, mixed> $array
+     *
+     * @return array<string, mixed>
+     */
+    private static function camelCaseKeys(array $array): array
+    {
+        $normalized = [];
+
+        foreach ($array as $key => $value) {
+            $normalized[Strings::toCamelCase($key)] = $value;
+        }
+
+        return $normalized;
     }
 }

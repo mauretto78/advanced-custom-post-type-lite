@@ -32,11 +32,11 @@ class KeyValueObject extends AbstractValueObject implements \JsonSerializable
      */
     public function fromArray(array $array): void
     {
-        if (isset($array['key']) && !empty($array['key'])) {
+        if (!empty($array['key'])) {
             $this->key = sanitize_text_field($array['key']);
         }
 
-        if (isset($array['value']) && !empty($array['value'])) {
+        if (!empty($array['value'])) {
             $this->value = is_string($array['value']) ? sanitize_text_field($array['value']) : $array['value'];
         }
     }

@@ -7076,3 +7076,6 @@ msgstr ""
 #~ "Check the health check of the application, and repair any installation "
 #~ "error."
 #~ msgstr "애플리케이션의 상태를 확인하고 설치 오류를 복구합니다."
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

@@ -16,6 +16,17 @@ class Meta
     public const CACHE_TTL = 3600; // 1 hour
 
     /**
+     * Table and columns queried by fetchBy()/deleteBy()/deleteByMetaId(), per meta type
+     * (the options table has no object id column).
+     */
+    private const META_TABLES = [
+        MetaTypes::MEDIA => ['table' => 'postmeta', 'meta_id' => 'meta_id', 'key' => 'meta_key', 'value' => 'meta_value', 'id' => 'post_id'],
+        MetaTypes::CUSTOM_POST_TYPE => ['table' => 'postmeta', 'meta_id' => 'meta_id', 'key' => 'meta_key', 'value' => 'meta_value', 'id' => 'post_id'],
+        MetaTypes::TAXONOMY => ['table' => 'termmeta', 'meta_id' => 'meta_id', 'key' => 'meta_key', 'value' => 'meta_value', 'id' => 'term_id'],
+        MetaTypes::USER => ['table' => 'usermeta', 'meta_id' => 'meta_id', 'key' => 'meta_key', 'value' => 'meta_value', 'id' => 'user_id'],
+    ];
+
+    /**
      * @param mixed $id
      * @param string $belongsTo
      * @param string $key
@@ -52,94 +63,10 @@ class Meta
      */
     public static function deleteBy(string $belongsTo, $args = []): void
     {
-        global $wpdb;
+        $query = self::metaTableQuery('DELETE', $belongsTo, $args);
 
-        $metaId = (isset($args['meta_id']) && !empty($args['meta_id'])) ? $args['meta_id'] : null;
-        $id = (isset($args['id']) && !empty($args['id'])) ? $args['id'] : null;
-        $key = (isset($args['key']) && !empty($args['key'])) ? $args['key'] : null;
-        $value = (isset($args['value']) && !empty($args['value'])) ? $args['value'] : null;
-        $queryArgs = [];
-
-        switch ($belongsTo) {
-            case MetaTypes::MEDIA:
-            case MetaTypes::CUSTOM_POST_TYPE:
-                $sql = "DELETE FROM `{$wpdb->prefix}postmeta` WHERE 1=1";
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND post_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
-
-            case MetaTypes::TAXONOMY:
-                $sql = "DELETE FROM `{$wpdb->prefix}termmeta` WHERE 1=1";
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND term_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
-
-            case MetaTypes::USER:
-                $sql = "DELETE FROM `{$wpdb->prefix}usermeta` WHERE 1=1";
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND user_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
-        }
-
-        if (isset($sql)) {
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, $queryArgs);
+        if ($query !== null) {
+            ACPT_Lite_DB::executeQueryOrThrowException($query[0], $query[1]);
         }
     }
 
@@ -153,22 +80,10 @@ class Meta
     {
         global $wpdb;
 
-        switch ($belongsTo) {
-            case MetaTypes::MEDIA:
-            case MetaTypes::CUSTOM_POST_TYPE:
-                $sql = "DELETE FROM `{$wpdb->prefix}postmeta` WHERE meta_id = %d";
-                break;
+        $columns = self::META_TABLES[$belongsTo] ?? null;
 
-            case MetaTypes::TAXONOMY:
-                $sql = "DELETE FROM `{$wpdb->prefix}termmeta` WHERE meta_id = %d";
-                break;
-            case MetaTypes::USER:
-                $sql = "DELETE FROM `{$wpdb->prefix}usermeta` WHERE meta_id = %d";
-                break;
-        }
-
-        if (isset($sql)) {
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [$id]);
+        if ($columns !== null) {
+            ACPT_Lite_DB::executeQueryOrThrowException("DELETE FROM `{$wpdb->prefix}{$columns['table']}` WHERE {$columns['meta_id']} = %d", [$id]);
         }
     }
 
@@ -227,107 +142,61 @@ class Meta
      */
     public static function fetchBy(string $belongsTo, array $args = []): array
     {
-        global $wpdb;
+        $postIdClauses = '';
 
-        $metaIdIn = (isset($args['meta_id_in']) && !empty($args['meta_id_in'])) ? $args['meta_id_in'] : null;
-        $metaIdNotIn = (isset($args['meta_id_not_in']) && !empty($args['meta_id_not_in'])) ? $args['meta_id_not_in'] : null;
-        $metaId = (isset($args['meta_id']) && !empty($args['meta_id'])) ? $args['meta_id'] : null;
-        $id = (isset($args['id']) && !empty($args['id'])) ? $args['id'] : null;
-        $key = (isset($args['key']) && !empty($args['key'])) ? $args['key'] : null;
-        $value = (isset($args['value']) && !empty($args['value'])) ? $args['value'] : null;
-        $queryArgs = [];
+        if ($belongsTo === MetaTypes::MEDIA || $belongsTo === MetaTypes::CUSTOM_POST_TYPE) {
+            if (!empty($args['meta_id_in']) && is_array($args['meta_id_in'])) {
+                $postIdClauses .= " AND post_id IN ('".implode("','", $args['meta_id_in']) . "')";
+            }
 
-        switch ($belongsTo) {
-            case MetaTypes::MEDIA:
-            case MetaTypes::CUSTOM_POST_TYPE:
-                $sql = "SELECT * FROM `{$wpdb->prefix}postmeta` WHERE 1=1";
-
-                if (is_array($metaIdIn)) {
-                    $sql .= " AND post_id IN ('".implode("','", $metaIdIn) . "')";
-                }
-
-                if (is_array($metaIdNotIn)) {
-                    $sql .= " AND post_id NOT IN ('".implode("','", $metaIdNotIn) . "')";
-                }
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND post_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
-
-            case MetaTypes::TAXONOMY:
-                $sql = "SELECT * FROM `{$wpdb->prefix}termmeta` WHERE 1=1";
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND term_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
-
-            case MetaTypes::USER:
-                $sql = "SELECT * FROM `{$wpdb->prefix}usermeta` WHERE 1=1";
-
-                if ($metaId) {
-                    $sql .= ' AND meta_id = %d';
-                    $queryArgs[] = (int)$metaId;
-                }
-
-                if ($key) {
-                    $sql .= ' AND meta_key = %s';
-                    $queryArgs[] = $key;
-                }
-
-                if ($value) {
-                    $sql .= ' AND meta_value = %s';
-                    $queryArgs[] = $value;
-                }
-
-                if ($id) {
-                    $sql .= ' AND user_id = %d';
-                    $queryArgs[] = (int)$id;
-                }
-
-                break;
+            if (!empty($args['meta_id_not_in']) && is_array($args['meta_id_not_in'])) {
+                $postIdClauses .= " AND post_id NOT IN ('".implode("','", $args['meta_id_not_in']) . "')";
+            }
         }
 
-        if (isset($sql)) {
-            return ACPT_Lite_DB::getResults($sql, $queryArgs);
+        $query = self::metaTableQuery('SELECT *', $belongsTo, $args, $postIdClauses);
+
+        if ($query !== null) {
+            return ACPT_Lite_DB::getResults($query[0], $query[1]);
         }
 
         return [];
+    }
+
+    /**
+     * The query of fetchBy()/deleteBy(): one condition per non-empty arg among
+     * meta_id, key, value and id, in this order, after $extraClauses.
+     *
+     * @param string $statement "SELECT *" or "DELETE"
+     * @param string $belongsTo
+     * @param array<string, mixed> $args
+     * @param string $extraClauses
+     *
+     * @return array{0: string, 1: array<int, mixed>}|null null for a meta type with no table
+     */
+    private static function metaTableQuery(string $statement, string $belongsTo, array $args, string $extraClauses = ''): ?array
+    {
+        global $wpdb;
+
+        $columns = self::META_TABLES[$belongsTo] ?? null;
+
+        if ($columns === null) {
+            return null;
+        }
+
+        $sql = "{$statement} FROM `{$wpdb->prefix}{$columns['table']}` WHERE 1=1" . $extraClauses;
+        $queryArgs = [];
+
+        foreach (['meta_id' => '%d', 'key' => '%s', 'value' => '%s', 'id' => '%d'] as $arg => $placeholder) {
+            if ($columns[$arg] === null || empty($args[$arg])) {
+                continue;
+            }
+
+            $sql .= " AND {$columns[$arg]} = {$placeholder}";
+            $queryArgs[] = $placeholder === '%d' ? (int)$args[$arg] : $args[$arg];
+        }
+
+        return [$sql, $queryArgs];
     }
 
     /**
@@ -365,20 +234,14 @@ class Meta
                 break;
         }
 
-        // Update cache only on confirmed write
-        if ($update !== false) {
-            self::saveInCache($id, $belongsTo, $key, $value);
-        }
-
         if ($update === false) {
             return false;
         }
 
-        if ($update instanceof \WP_Error) {
-            return false;
-        }
+        // Update cache only on confirmed write
+        self::saveInCache($id, $belongsTo, $key, $value);
 
-        return (bool)$update;
+        return !($update instanceof \WP_Error) && (bool)$update;
     }
 
     /**
@@ -391,13 +254,20 @@ class Meta
      */
     public static function format(\stdClass $fieldObject, $value, ?string $format = 'only_value')
     {
-        if ($format === "complete") {
-            $fieldObject->value = $value;
-
-            return $fieldObject;
+        if ($format !== "complete") {
+            return $value;
         }
 
-        return $value;
+        $fieldObject->value = $value;
+
+        return $fieldObject;
+    }
+
+    /**
+     * @param \stdClass $field a child of a repeater or a block
+     */
+    private static function injectNestedRepeaterValues(\stdClass $field): void
+    {
     }
 
     /**
@@ -409,24 +279,30 @@ class Meta
     {
         $v = [];
 
-        if (is_array($fieldObject->value)) {
-            foreach ($fieldObject->value as $nestedValues) {
-                if (is_array($nestedValues)) {
-                    foreach ($nestedValues as $key => $nestedValue) {
-                        if ($childName === $key) {
-                            $v[] = $nestedValue;
+        if (!is_array($fieldObject->value)) {
+            return $v;
+        }
+
+        foreach ($fieldObject->value as $nestedValues) {
+            if (!is_array($nestedValues)) {
+                continue;
+            }
+
+            foreach ($nestedValues as $key => $nestedValue) {
+                if ($childName === $key) {
+                    $v[] = $nestedValue;
+                }
+
+                // nested flexible
+                if (is_array($nestedValue)) {
+                    foreach ($nestedValue as $row) {
+                        if (!is_array($row)) {
+                            continue;
                         }
 
-                        // nested flexible
-                        if (is_array($nestedValue)) {
-                            foreach ($nestedValue as $nn) {
-                                if (is_array($nn)) {
-                                    foreach ($nn as $key => $nestedValue) {
-                                        if ($childName === $key) {
-                                            $v[] = $nestedValue;
-                                        }
-                                    }
-                                }
+                        foreach ($row as $rowKey => $rowValue) {
+                            if ($childName === $rowKey) {
+                                $v[] = $rowValue;
                             }
                         }
                     }
@@ -435,6 +311,24 @@ class Meta
         }
 
         return $v;
+    }
+
+    /**
+     * A TABLE id is encoded as "{tableName}:{recordId}".
+     *
+     * @param mixed $id
+     *
+     * @return array{0: string, 1: string}|null null without a record id
+     */
+    private static function tableRecord($id): ?array
+    {
+        $parts = explode(':', (string)$id, 2);
+
+        if (count($parts) !== 2 || empty($parts[1])) {
+            return null;
+        }
+
+        return $parts;
     }
 
     /**
@@ -484,11 +378,7 @@ class Meta
             }
 
             return $cachedElement->get();
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-
-            return null;
-        } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
 
             return null;
@@ -517,9 +407,7 @@ class Meta
         try {
             $cacheKey = self::cacheKey($id, $belongsTo, $key);
             ACPT_Lite_Cache::quietly(fn () => $cache->deleteItem($cacheKey));
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-        } catch (InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
         }
     }
@@ -549,9 +437,7 @@ class Meta
             $tag = md5(static::class);
             $cachedElement->addTag($tag)->set($value)->expiresAfter(self::CACHE_TTL);
             ACPT_Lite_Cache::quietly(fn () => $cache->save($cachedElement));
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-        } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
         }
     }

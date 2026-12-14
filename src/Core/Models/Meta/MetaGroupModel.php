@@ -422,10 +422,7 @@ class MetaGroupModel extends AbstractModel implements \JsonSerializable, Visibil
     public function isVisible(array $args = [], ?Request $request = null): bool
     {
         try {
-            $request = $request ?? Request::fromGlobals();
-            $belongs = $this->getBelongs();
-
-            return $this->evaluateVisibilityFromLocationRules($request, $belongs, $args);
+            return $this->evaluateVisibilityFromLocationRules($request ?? Request::fromGlobals(), $this->getBelongs(), $args);
         } catch (\Throwable $exception) {
             do_action("acpt/error", $exception);
 

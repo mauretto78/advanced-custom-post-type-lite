@@ -23,40 +23,35 @@ class FetchPostTypeTaxonomiesQuery implements QueryInterface
     public function execute(): array
     {
         $data = [];
-        $taxonomies = get_object_taxonomies($this->postType, 'objects');
 
-        foreach ($taxonomies as $taxonomy) {
-            if ($taxonomy->public === true) {
-                $options = [];
+        foreach (get_object_taxonomies($this->postType, 'objects') as $taxonomy) {
+            if ($taxonomy->public !== true) {
+                continue;
+            }
 
-                if ($this->postType === 'post') {
-                    $terms = get_categories([
-                        'taxonomy' => $taxonomy->name,
-                        'hide_empty' => false,
-                    ]);
-                } else {
-                    $terms = get_terms([
-                        'taxonomy' => $taxonomy->name,
-                        'hide_empty' => false,
-                    ]);
-                }
+            $args = [
+                'taxonomy' => $taxonomy->name,
+                'hide_empty' => false,
+            ];
+            $terms = $this->postType === 'post' ? get_categories($args) : get_terms($args);
 
-                if (is_wp_error($terms)) {
-                    continue;
-                }
+            if (is_wp_error($terms)) {
+                continue;
+            }
 
-                foreach ($terms as $term) {
-                    $options[] = [
-                        'label' => $term->name,
-                        'value' => $term->term_id
-                    ];
-                }
+            $options = [];
 
-                $data[] = [
-                    "label" => $taxonomy->name,
-                    "options" => $options
+            foreach ($terms as $term) {
+                $options[] = [
+                    'label' => $term->name,
+                    'value' => $term->term_id
                 ];
             }
+
+            $data[] = [
+                "label" => $taxonomy->name,
+                "options" => $options
+            ];
         }
 
         return $data;

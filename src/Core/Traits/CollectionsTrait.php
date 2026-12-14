@@ -33,12 +33,10 @@ trait CollectionsTrait
      */
     public function removeFromCollection(string $id, array $collection): array
     {
-        if ($this->existsInCollection($id, $collection)) {
-            /** @var AbstractModel $item */
-            foreach ($collection as $index => $item) {
-                if ($id === $item->getId()) {
-                    unset($collection[$index]);
-                }
+        /** @var AbstractModel $item */
+        foreach ($collection as $index => $item) {
+            if ($id === $item->getId()) {
+                unset($collection[$index]);
             }
         }
 

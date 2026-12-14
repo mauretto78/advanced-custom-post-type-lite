@@ -7132,3 +7132,6 @@ msgstr ""
 #~ "The limit on how many elements are allowed ([1-100] only for repeater "
 #~ "field)"
 #~ msgstr "Obmedzenie počtu povolených prvkov ([1-100] len pre pole opakovača)"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

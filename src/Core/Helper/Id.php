@@ -43,13 +43,10 @@ class Id
     /**
      * Check if value is valid
      *
-     * @param $value
-     * @param $strategy
+     * @param mixed  $value
+     * @param string $strategy
      *
      * @return bool
-     */
-    /**
-     * @param mixed $value
      */
     public static function isValid($value, string $strategy): bool
     {

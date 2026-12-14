@@ -289,8 +289,8 @@ class WordPressController extends AbstractController
         $maxLength = 20;
         if (!empty($this->request->post('data'))) {
             $data = $this->sanitizeJsonData($this->request->post('data'));
-            $string = isset($data['string']) ? $data['string'] : null;
-            $maxLength = isset($data['maxLength']) ? $data['maxLength'] : 20;
+            $string = $data['string'] ?? null;
+            $maxLength = $data['maxLength'] ?? 20;
         }
 
         if ($string) {

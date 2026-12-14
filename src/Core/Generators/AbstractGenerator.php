@@ -2,9 +2,13 @@
 
 namespace ACPT_Lite\Core\Generators;
 
+use ACPT_Lite\Core\Generators\Meta\Fields\AbstractField;
 use ACPT_Lite\Constants\MetaTypes;
+use ACPT_Lite\Core\Helper\Fields;
+use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
+use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\PHP\Url;
 use ACPT_Lite\Utils\Wordpress\Posts;
 use ACPT_Lite\Utils\Wordpress\Terms;
@@ -158,8 +162,11 @@ abstract class AbstractGenerator
             ];
         }
 
-        $relations = [];
         $children = [];
+
+        foreach ($fieldModel->getChildren() as $childFieldModel) {
+            $children[] = $this->generateMetaBoxFieldArray($childFieldModel);
+        }
 
         $advancedOptions = [];
 
@@ -210,7 +217,7 @@ abstract class AbstractGenerator
             'isShowInArchive' => $fieldModel->isShowInArchive(),
             'sort' => $fieldModel->getSort(),
             'options' => $options,
-            'relations' => $relations,
+            'relations' => [],
             'children' => $children,
             'advancedOptions' => $advancedOptions,
             'validationRules' => $validationRules,
@@ -241,8 +248,9 @@ abstract class AbstractGenerator
         $return .= '<label>';
         $return .= '<span class="title">'.$label.'</span>';
         $return .= '<span class="input-text-wrap">';
+        $type = $metaBoxFieldModel->getType();
 
-        switch ($metaBoxFieldModel->getType()) {
+        switch ($type) {
             // DATE_TYPE
             case MetaFieldModel::DATE_TYPE:
                 $return .= '<input type="date" name="'. $key. '" data-acpt-column="column-'. $key. '" class="" value="'. $value.'">';
@@ -256,7 +264,7 @@ abstract class AbstractGenerator
                 // SELECT_TYPE
                 // SELECT_MULTI_TYPE
             case MetaFieldModel::SELECT_TYPE:
-                if ($metaBoxFieldModel->getType() === MetaFieldModel::SELECT_TYPE) {
+                if ($type === MetaFieldModel::SELECT_TYPE) {
                     $fieldName = $key;
                 } else {
                     $fieldName = $key."[]";
@@ -269,12 +277,10 @@ abstract class AbstractGenerator
                 }
                 $selected = '';
                 foreach ($metaBoxFieldModel->getOptions() as $option) {
-                    if ($metaBoxFieldModel->getType() === MetaFieldModel::SELECT_TYPE) {
+                    if ($type === MetaFieldModel::SELECT_TYPE) {
                         $selected = selected($value, $option->getValue(), false);
-                    } else {
-                        if (is_array($value)) {
-                            $selected = selected(in_array($option->getValue(), $value), true, false);
-                        }
+                    } elseif (is_array($value)) {
+                        $selected = selected(in_array($option->getValue(), $value), true, false);
                     }
 
                     $select .= '<option '.$selected.' value="'.$option->getValue().'">'.$option->getLabel().'</option>';
@@ -411,7 +417,7 @@ abstract class AbstractGenerator
      */
     protected function metaBoxLabel(MetaBoxModel $metaBoxModel): string
     {
-        return (!empty($metaBoxModel->getLabel())) ? $metaBoxModel->getLabel() : $metaBoxModel->getName();
+        return $metaBoxModel->getLabel() ?: $metaBoxModel->getName();
     }
 
     /**
@@ -450,13 +456,214 @@ abstract class AbstractGenerator
     }
 
     /**
-        * Generates an admin URL link for editing a meta box based on its group association.
+     * Whether the request is the edit screen of the post (or "Add new" when there is no post).
+     *
+     * @param int|null $postId
+     *
+     * @return bool
+     */
+    protected static function isPostEditScreen(?int $postId): bool
+    {
+        return
+            ($postId === null && Url::pagenow() === 'post-new.php') ||
+            (isset($_GET['post']) && $_GET['post'] == $postId) ||
+            (isset($_GET['id']) && $_GET['id'] == $postId)
+        ;
+    }
+
+    /**
+     * The hidden input with the id of the CCT record linked to the object, or ''
+     * when the group is not a CCT copy or there is no record yet.
+     * Without it the save creates a new record on every update (#1416).
+     *
+     * @param MetaGroupModel $group
+     * @param array<string, mixed> $context the object, e.g. ['postId' => 12]
+     * @param bool $escape
+     *
+     * @return string
+     */
+    public static function cctRecordIdInput(MetaGroupModel $group, array $context, bool $escape = true): string
+    {
+        return '';
+    }
+
+    /**
+     * Rows of rendered fields, each with the number of its visible fields.
+     *
+     * @param MetaFieldModel[] $fields
+     * @param callable(MetaFieldModel): ?AbstractField $fieldOf
+     * @param bool $emptyWhenNoneVisible
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function buildFieldRows(array $fields, callable $fieldOf, bool $emptyWhenNoneVisible = true): array
+    {
+        $fieldRows = [];
+        $visibleFieldsTotalCount = 0;
+
+        foreach (Fields::extractFieldRows($fields) as $index => $row) {
+            $visibleFieldsRowCount = 0;
+
+            foreach ($row as $field) {
+                $fieldGenerator = $fieldOf($field);
+
+                if ($fieldGenerator) {
+                    if ($fieldGenerator->isVisible()) {
+                        $visibleFieldsTotalCount++;
+                        $visibleFieldsRowCount++;
+                    }
+
+                    $fieldRows[$index]['fields'][] = $fieldGenerator->render();
+                    $fieldRows[$index]['isVisible'] = $visibleFieldsRowCount;
+                }
+            }
+        }
+
+        if ($emptyWhenNoneVisible && $visibleFieldsTotalCount === 0) {
+            return [];
+        }
+
+        return $fieldRows;
+    }
+
+    /**
+     * @param array<int|string, array<string, mixed>> $rows from buildFieldRows()
+     * @param string|null $rowClass the class of every row; null: "hidden" on a row without visible fields
+     *
+     * @return string
+     */
+    protected function fieldRowsHtml(array $rows, ?string $rowClass = null): string
+    {
+        $html = '';
+
+        foreach ($rows as $row) {
+            $html .= "<div class='acpt-admin-meta-row ".($rowClass ?? ($row['isVisible'] == 0 ? ' hidden' : ''))."'>";
+
+            foreach ($row['fields'] as $field) {
+                $html .= $field;
+            }
+
+            $html .= "</div>";
+        }
+
+        return $html;
+    }
+
+    /**
+     * The boxes to render, with their field rows: visible (or revealed live by JS) and with fields.
+     *
+     * @param MetaGroupModel $group
+     * @param mixed $elementId
+     * @param string $belongsTo
+     * @param callable(MetaFieldModel[]): array<int, array<string, mixed>> $fieldRowsOf
+     *
+     * @return \Generator<int, array{0: int, 1: MetaBoxModel, 2: bool, 3: array<int, array<string, mixed>>}>
+     */
+    protected function boxesWithRows(MetaGroupModel $group, $elementId, string $belongsTo, callable $fieldRowsOf): \Generator
+    {
+        foreach ($group->getBoxes() as $index => $metaBoxModel) {
+            $rows = $fieldRowsOf($metaBoxModel->getFields());
+
+            if (!empty($rows)) {
+                yield [$index, $metaBoxModel, true, $rows];
+            }
+        }
+    }
+
+    /**
+     * @param MetaBoxModel $metaBoxModel
+     *
+     * @return string
+     */
+    protected function postboxIdName(MetaBoxModel $metaBoxModel): string
+    {
+        return esc_html(Strings::toDBFormat($metaBoxModel->getName()).'_'.$metaBoxModel->getId());
+    }
+
+    /**
+     * The class of a postbox, "closed" when its cookie says so.
+     *
+     * @param string $type e.g. acpt-tax-meta-box
+     * @param string $element e.g. term-12
+     * @param bool $isVisible
+     *
+     * @return string
+     */
+    protected function postboxClassName(string $type, string $element, bool $isVisible): string
+    {
+        $className = 'acpt-metabox '.$type.' '.$element.' postbox';
+        $cookieName = 'acpt-metabox_'.$type.'_'.$element.'_postbox_closed';
+
+        if (isset($_COOKIE[$cookieName]) && $_COOKIE[$cookieName] == 1) {
+            $className .= ' closed';
+        }
+
+        if (!$isVisible) {
+            $className .= ' hidden';
+        }
+
+        return $className;
+    }
+
+    /**
+     * A postbox: header (title and toggle, unless hidden by the box settings), then $body.
+     *
+     * @param MetaBoxModel $metaBoxModel
+     * @param string $className
+     * @param string $headingTag
+     * @param string $body
+     *
+     * @return string
+     */
+    protected function postboxHtml(MetaBoxModel $metaBoxModel, string $className, string $headingTag, string $body): string
+    {
+        $idName = $this->postboxIdName($metaBoxModel);
+
+        $html = '<div class="'.$className.'" id="'.$idName.'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
+        $html .= '<div class="postbox-header">';
+
+        if (!$metaBoxModel->getSetting("hide_title")) {
+            $html .= '<'.$headingTag.' class="hndle ui-sortable-handle">'.$this->metaBoxHeading($metaBoxModel).'</'.$headingTag.'>';
+        }
+
+        if (!$metaBoxModel->getSetting("hide_toggle")) {
+            $html .= '<div class="handle-actions hide-if-no-js">';
+            $html .= '<button type="button" class="handlediv" aria-expanded="true">';
+            $html .= '<span class="screen-reader-text">'.__('Activate/deactivate the panel', ACPT_LITE_PLUGIN_NAME).':</span>';
+            $html .= '<span class="toggle-indicator acpt-toggle-indicator" data-target="'.$idName.'" aria-hidden="true"></span>';
+            $html .= '</button>';
+            $html .= '</div>';
+        }
+
+        $html .= '</div>';
+
+        return $html.$body.'</div>';
+    }
+
+    /**
+     * A tab of the horizontal/vertical tabs display.
+     *
+     * @param string $dataId
+     * @param string $className
+     * @param MetaBoxModel $metaBoxModel
+     *
+     * @return string
+     */
+    protected function tabHtml(string $dataId, string $className, MetaBoxModel $metaBoxModel): string
+    {
+        return '<div data-id="'.$dataId.'" class="'.$className.'" data-target="'.$metaBoxModel->getId().'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">'.$metaBoxModel->getUiName().'</div>';
+    }
+
+    /**
+     * Generates an admin URL link for editing a meta box based on its group association.
      *
      * @param MetaBoxModel $metaBoxModel The model representing the meta box.
      * @return string The generated admin URL link.
      */
     private function generateEditMetaBoxLink(MetaBoxModel $metaBoxModel): string
     {
-        return admin_url('admin.php?page='.ACPT_LITE_PLUGIN_NAME.'#/edit_meta/'.$metaBoxModel->getGroup()->getId().'#'.$metaBoxModel->getId());
+        $group = $metaBoxModel->getGroup();
+
+        return admin_url('admin.php?page='.ACPT_LITE_PLUGIN_NAME.'#/edit_meta/'.$group->getId().'#'.$metaBoxModel->getId());
     }
 }

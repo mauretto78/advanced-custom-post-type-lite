@@ -24,15 +24,13 @@ class CommentMetaGroupsGenerator extends AbstractGenerator
             ]);
 
             if (!empty($metaGroups)) {
-                add_action('comment_post', function ($commentId) use ($metaGroups) {
+                $saveCommentMeta = function ($commentId) use ($metaGroups) {
                     $command = new SaveCommentMetaCommand($commentId, ACPT_Lite_Plugin::getRequest(), $metaGroups);
                     $command->execute();
-                });
+                };
 
-                add_action('edit_comment', function ($commentId) use ($metaGroups) {
-                    $command = new SaveCommentMetaCommand($commentId, ACPT_Lite_Plugin::getRequest(), $metaGroups);
-                    $command->execute();
-                });
+                add_action('comment_post', $saveCommentMeta);
+                add_action('edit_comment', $saveCommentMeta);
 
                 foreach ($metaGroups as $metaGroup) {
                     $generator = new CommentMetaGroupGenerator($metaGroup);

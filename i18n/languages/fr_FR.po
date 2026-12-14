@@ -7184,3 +7184,6 @@ msgstr ""
 
 #~ msgid "Search an icon"
 #~ msgstr "Rechercher une icône"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

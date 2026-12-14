@@ -33,23 +33,7 @@ class FetchMetaFieldValueQuery extends AbstractMetaFieldValueCommand implements 
             return null;
         }
 
-        $before = null;
-        $after  = null;
-
-        $advanced_options = $this->fieldModel->getAdvancedOptions();
-
-        // @phpstan-ignore-next-line function.alreadyNarrowedType
-        if (is_array($advanced_options)) {
-            foreach ($advanced_options as $advanced_option) {
-                if ($advanced_option->getKey() === 'after') {
-                    $after = $advanced_option->getValue();
-                }
-
-                if ($advanced_option->getKey() === 'before') {
-                    $before = $advanced_option->getValue();
-                }
-            }
-        }
+        [$before, $after] = $this->beforeAndAfter();
 
         if ($this->return === "string") {
             return $before . Strings::intoString($saved_field_value) . $after;
@@ -62,17 +46,9 @@ class FetchMetaFieldValueQuery extends AbstractMetaFieldValueCommand implements 
                 $defaultFormat = 'Y-m-d';
                 $dateFormat = $this->fieldModel->getAdvancedOption('date_format') ?? get_option('date_format');
                 $savedFormat =  $this->getData('_format') ?? $defaultFormat;
-                $saved_date = \DateTime::createFromFormat($savedFormat, $saved_field_value);
+                $saved_date = $this->createDateFromFormats($saved_field_value, [$savedFormat, $dateFormat, $defaultFormat]);
 
-                if (!$saved_date instanceof \DateTime) {
-                    $saved_date = \DateTime::createFromFormat($dateFormat, $saved_field_value);
-                }
-
-                if (!$saved_date instanceof \DateTime) {
-                    $saved_date = \DateTime::createFromFormat($defaultFormat, $saved_field_value);
-                }
-
-                if (!$saved_date instanceof \DateTime) {
+                if ($saved_date === null) {
                     return null;
                 }
 
@@ -102,13 +78,59 @@ class FetchMetaFieldValueQuery extends AbstractMetaFieldValueCommand implements 
     }
 
     /**
+     * The field's "before" and "after" advanced options (the last of each, empty included).
+     *
+     * @return array{0: mixed, 1: mixed}
+     */
+    private function beforeAndAfter(): array
+    {
+        $before = null;
+        $after  = null;
+
+        foreach ($this->fieldModel->getAdvancedOptions() as $advancedOption) {
+            if ($advancedOption->getKey() === 'after') {
+                $after = $advancedOption->getValue();
+            }
+
+            if ($advancedOption->getKey() === 'before') {
+                $before = $advancedOption->getValue();
+            }
+        }
+
+        return [$before, $after];
+    }
+
+    /**
+     * The value parsed with the first of the formats that matches it.
+     *
+     * @param mixed             $value
+     * @param array<int, mixed> $formats
+     *
+     * @return \DateTime|null
+     */
+    private function createDateFromFormats($value, array $formats): ?\DateTime
+    {
+        foreach ($formats as $format) {
+            $date = \DateTime::createFromFormat($format, $value);
+
+            if ($date instanceof \DateTime) {
+                return $date;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return string|null
      */
     private function getAttachmentId(): ?string
     {
         // legacy format
-        if (!empty($this->getData('_id')) && is_numeric($this->getData('_id'))) {
-            return (string)$this->getData('_id');
+        $legacyId = $this->getData('_id');
+
+        if (!empty($legacyId) && is_numeric($legacyId)) {
+            return (string)$legacyId;
         }
 
         // current format
@@ -134,19 +156,7 @@ class FetchMetaFieldValueQuery extends AbstractMetaFieldValueCommand implements 
         }
 
         if (is_string($value)) {
-            $value = $before.$value.$after;
-
-            // @phpstan-ignore-next-line function.impossibleType
-            if (is_int($value)) {
-                return (int)$value;
-            }
-
-            // @phpstan-ignore-next-line function.impossibleType
-            if (is_float($value)) {
-                return (floatval($value));
-            }
-
-            return $value;
+            return $before.$value.$after;
         }
 
         return $value;
@@ -198,15 +208,7 @@ class FetchMetaFieldValueQuery extends AbstractMetaFieldValueCommand implements 
 
         $term = get_term($termId);
 
-        if (empty($term)) {
-            return null;
-        }
-
-        if ($term instanceof \WP_Term) {
-            return $term;
-        }
-
-        return null;
+        return ($term instanceof \WP_Term) ? $term : null;
     }
 
     /**

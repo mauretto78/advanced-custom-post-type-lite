@@ -6,6 +6,7 @@ use ACPT_Lite\Constants\BelongsTo;
 use ACPT_Lite\Constants\Logic;
 use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\CQRS\Query\FetchMetaGroupsQuery;
+use ACPT_Lite\Core\Generators\AbstractGenerator;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\Wordpress\WPUtils;
 
@@ -49,6 +50,7 @@ class CustomPostTypeMetaGroupsGenerator
     public function generate(bool $render = true): array
     {
         $groups = [];
+        $render = $render && $this->postType !== 'attachment' && $this->isEditedPostType();
 
         foreach ($this->metaGroupModels as $metaGroupModel) {
             $cptBelongs = [];
@@ -82,7 +84,7 @@ class CustomPostTypeMetaGroupsGenerator
             if ($otherAndConditions === false) {
                 $groups[] = $metaGroupModel;
 
-                if ($render && $this->postType !== 'attachment') {
+                if ($render) {
                     $generator = new CustomPostTypeMetaGroupGenerator($metaGroupModel, $this->postType);
                     $generator->render();
                 }
@@ -92,6 +94,25 @@ class CustomPostTypeMetaGroupsGenerator
         $this->renderForAttachments();
 
         return $groups;
+    }
+
+    /**
+     * False on the edit screen of a post of another type. A group is generated once for every
+     * post type it may belong to, and on post.php?post=ID its location rules are checked
+     * against the post, so without this every copy built all its fields to show one (#1493).
+     * Post types are registered lowercased (CustomPostTypeGenerator), names may be stored "Movie".
+     *
+     * @return bool
+     */
+    private function isEditedPostType(): bool
+    {
+        if ($this->postType === null || !isset($_GET['post']) || !is_numeric($_GET['post'])) {
+            return true;
+        }
+
+        $postType = get_post_type((int) $_GET['post']);
+
+        return $postType === false || $postType === strtolower($this->postType);
     }
 
     /**
@@ -112,7 +133,7 @@ class CustomPostTypeMetaGroupsGenerator
             $postId = $post->ID;
 
             foreach (self::attachmentMetaGroups((int)$postId) as $meta_group) {
-                $recordIdInput = self::cctRecordIdInput($meta_group, (int)$postId);
+                $recordIdInput = empty($postId) ? '' : AbstractGenerator::cctRecordIdInput($meta_group, ['postId' => (int)$postId]);
 
                 foreach ($meta_group->getBoxes() as $meta_box_model) {
                     foreach ($meta_box_model->getFields() as $fieldModel) {
@@ -160,18 +181,5 @@ class CustomPostTypeMetaGroupsGenerator
                 'post_id' => $postId
             ]);
         }));
-    }
-
-    /**
-     * The id of the CCT record linked to the attachment, as on the post edit screen
-     * (CustomPostTypeMetaBoxGenerator).
-     *
-     * @param MetaGroupModel $metaGroup
-     * @param int $postId
-     * @return string
-     */
-    private static function cctRecordIdInput(MetaGroupModel $metaGroup, int $postId): string
-    {
-        return '';
     }
 }

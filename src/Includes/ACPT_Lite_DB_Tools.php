@@ -22,22 +22,15 @@ abstract class ACPT_Lite_DB_Tools
      */
     public static function runHealthCheck(): bool
     {
-        if (!Transient::has(self::HEALTH_CHECK_TRANSIENT_KEY)) {
-            $healthCheckIssues = ACPT_Lite_DB_Tools::healthCheck();
-
-            if (!empty($healthCheckIssues)) {
-                $repair = ACPT_Lite_DB_Tools::repair($healthCheckIssues);
-                Transient::set(self::HEALTH_CHECK_TRANSIENT_KEY, $repair, self::HEALTH_CHECK_TRANSIENT_TTL);
-
-                return $repair;
-            }
-
-            Transient::set(self::HEALTH_CHECK_TRANSIENT_KEY, true, self::HEALTH_CHECK_TRANSIENT_TTL);
-
+        if (Transient::has(self::HEALTH_CHECK_TRANSIENT_KEY)) {
             return true;
         }
 
-        return true;
+        $healthCheckIssues = ACPT_Lite_DB_Tools::healthCheck();
+        $repaired = empty($healthCheckIssues) ? true : ACPT_Lite_DB_Tools::repair($healthCheckIssues);
+        Transient::set(self::HEALTH_CHECK_TRANSIENT_KEY, $repaired, self::HEALTH_CHECK_TRANSIENT_TTL);
+
+        return $repaired;
     }
 
     /**
@@ -251,17 +244,11 @@ abstract class ACPT_Lite_DB_Tools
     private static function alterTableQuery(string $table, string $column, array $specs): string
     {
         $type = $specs['type'] ?? null;
-        ;
         $unique = $specs['unique'] ?? null;
-        ;
         $length = $specs['length'] ?? null;
-        ;
         $nullable = $specs['nullable'] ?? null;
-        ;
         $default = $specs['default'] ?? null;
-        ;
         $reason = $specs['reason'] ?? null;
-        ;
         $unsigned = $specs['unsigned'] ?? null;
         $autoIncrement = $specs['auto_increment'] ?? null;
         $primaryKey = $specs['primary_key'] ?? null;

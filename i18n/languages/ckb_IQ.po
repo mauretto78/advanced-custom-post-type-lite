@@ -7090,3 +7090,6 @@ msgstr ""
 #~ "Check the health check of the application, and repair any installation "
 #~ "error."
 #~ msgstr "Check  health check ی  بەرنامە, و repair any installation هەڵە."
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

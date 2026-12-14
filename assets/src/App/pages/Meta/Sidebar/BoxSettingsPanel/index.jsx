@@ -16,6 +16,7 @@ import {alphanumericallyValid} from "../../../../utils/validation.jsx";
 import {debounce} from "../../../../utils/debounce.jsx";
 import useWatchedFieldValue from "../../../../hooks/useWatchedFieldValue.jsx";
 import useMetaBoxNameValidator from "../../../../hooks/useMetaBoxNameValidator.jsx";
+import {hasUntouchedNewName, NEW_BOX_NAME} from "../../../../utils/fields.jsx";
 
 const BoxSettingsPanel = () => {
 
@@ -35,7 +36,7 @@ const BoxSettingsPanel = () => {
     // already customized away from what auto-slug would generate -- so
     // reopening an existing box to tweak its label can't silently wipe an
     // intentional custom slug.
-    const [autoSlug, setAutoSlug] = useState(() => !boxName || boxName === slugify(transliterate(boxLabel ?? '')));
+    const [autoSlug, setAutoSlug] = useState(() => !boxName || boxName === slugify(transliterate(boxLabel ?? '')) || hasUntouchedNewName({...box, name: boxName}, NEW_BOX_NAME));
 
     // Box names must be globally unique because getMetaFieldByName() resolves values by
     // box name with no group scope — shared with the inline canvas rename editor

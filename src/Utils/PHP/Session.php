@@ -77,9 +77,7 @@ class Session
         }
 
         if (is_scalar($_SESSION[$key])) {
-            $decoded = json_decode($_SESSION[$key], true);
-
-            return $decoded !== null ? $decoded : $_SESSION[$key];
+            return json_decode($_SESSION[$key], true) ?? $_SESSION[$key];
         }
 
         return $_SESSION[$key];
@@ -96,15 +94,7 @@ class Session
     {
         $get = Session::get($key);
 
-        if (!is_array($get)) {
-            return;
-        }
-
-        if (empty($get)) {
-            return;
-        }
-
-        if (!isset($get[$id])) {
+        if (!is_array($get) || empty($get) || !isset($get[$id])) {
             return;
         }
 

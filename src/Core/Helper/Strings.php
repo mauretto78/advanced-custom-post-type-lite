@@ -126,11 +126,7 @@ class Strings
         }
 
         // Encode the string again
-        if (base64_encode($decoded) != $string) {
-            return false;
-        }
-
-        return true;
+        return base64_encode($decoded) == $string;
     }
 
     /**
@@ -148,11 +144,7 @@ class Strings
      */
     public static function trueOfFalse(bool $bool): string
     {
-        if ($bool === true) {
-            return 'true';
-        }
-
-        return 'false';
+        return $bool ? 'true' : 'false';
     }
 
     /**
@@ -203,11 +195,7 @@ class Strings
      */
     public static function toHumanReadableFormat(string $string): string
     {
-        $string = strtolower($string);
-        $string = str_replace('_', ' ', $string);
-        $string = ucwords($string);
-
-        return $string;
+        return ucwords(str_replace('_', ' ', strtolower($string)));
     }
 
     /**
@@ -246,12 +234,7 @@ class Strings
             array_pop($a);
         }
 
-        $name = implode('_', $a);
-
-        $return = $name;
-        $return .= '_'.($end+1);
-
-        return $return;
+        return implode('_', $a).'_'.($end+1);
     }
 
     /**
@@ -437,33 +420,22 @@ class Strings
                     $return .= self::convertKeyValueArrayToString($value);
                     $return .= '        ],' . PHP_EOL;
                 }
+
+                continue;
             }
 
+            // other values (numbers, objects) are left out
             if (is_string($value)) {
-                if (is_numeric($key)) {
-                    $return .= '           \''.addslashes($value).'\',' . PHP_EOL;
-                } else {
-                    $return .= '           \''.$key.'\' => \''.addslashes($value).'\',' . PHP_EOL;
-                }
+                $literal = '\''.addslashes($value).'\'';
+            } elseif (is_bool($value)) {
+                $literal = $value ? 'true' : 'false';
+            } elseif ($value === null) {
+                $literal = 'null';
+            } else {
+                continue;
             }
 
-            if (is_bool($value)) {
-                $value = ($value === true) ? 'true' : 'false';
-
-                if (is_numeric($key)) {
-                    $return .= '           '.$value.',' . PHP_EOL;
-                } else {
-                    $return .= '           \''.$key.'\' => '.$value.',' . PHP_EOL;
-                }
-            }
-
-            if ($value === null) {
-                if (is_numeric($key)) {
-                    $return .= '           null,' . PHP_EOL;
-                } else {
-                    $return .= '           \''.$key.'\' => null,' . PHP_EOL;
-                }
-            }
+            $return .= '           '.(is_numeric($key) ? '' : '\''.$key.'\' => ').$literal.',' . PHP_EOL;
         }
 
         return $return;
@@ -511,7 +483,7 @@ class Strings
             return false;
         }
 
-        return (filter_var($string, FILTER_VALIDATE_URL) ? true : false);
+        return (bool)filter_var($string, FILTER_VALIDATE_URL);
     }
 
     /**
@@ -573,11 +545,7 @@ class Strings
             1 => '0.5/5',
         ];
 
-        if (!isset($ratings[$value])) {
-            return null;
-        }
-
-        return $ratings[$value];
+        return $ratings[$value] ?? null;
     }
 
     /**
@@ -643,19 +611,9 @@ class Strings
             return null;
         }
 
-        $render = '';
+        $stars = ['full' => $fullStar, 'half' => $halfStar, 'empty' => $emptyStar];
 
-        foreach ($starsMap as $value) {
-            if ($value === 'full') {
-                $render .= $fullStar;
-            } elseif ($value === 'empty') {
-                $render .= $emptyStar;
-            } elseif ($value === 'half') {
-                $render .= $halfStar;
-            }
-        }
-
-        return $render;
+        return implode('', array_map(fn (string $star): string => $stars[$star], $starsMap));
     }
 
     /**
@@ -666,15 +624,9 @@ class Strings
      */
     public static function matches(string $a, string $b): array
     {
-        $value = trim($a);
-        $value = preg_replace('/\s+/', '', $value);
-        $value = explode(',', $value);
+        $split = fn (string $string): array => explode(',', preg_replace('/\s+/', '', trim($string)));
 
-        $value2 = trim($b);
-        $value2 = preg_replace('/\s+/', '', $value2);
-        $value2 = explode(',', $value2);
-
-        return array_intersect($value2, $value);
+        return array_intersect($split($b), $split($a));
     }
 
     /**
@@ -684,13 +636,7 @@ class Strings
      */
     public static function formatForInStatement(string $string): string
     {
-        $array = explode(",", $string);
-
-        foreach ($array as $i => $el) {
-            $array[$i] = trim($el);
-        }
-
-        return "'" . implode("','", $array) . "'";
+        return "'" . implode("','", self::commaSeparatedValuesToArray($string)) . "'";
     }
 
     /**
@@ -734,22 +680,13 @@ class Strings
             return 0;
         }
 
-        try {
-            return (int)preg_replace_callback('/^\s*(\d+)\s*(?:([kmgt]?)b?)?\s*$/i', function ($m) {
-                switch (strtolower($m[2] ?? '')) {
-                    case 't':
-                    case 'g':
-                    case 'm':
-                    case 'k':
-                        $m[1] *= 1024;
-                        break;
-                }
+        return (int)preg_replace_callback('/^\s*(\d+)\s*(?:([kmgt]?)b?)?\s*$/i', function ($m) {
+            if (in_array(strtolower($m[2] ?? ''), ['t', 'g', 'm', 'k'], true)) {
+                $m[1] *= 1024;
+            }
 
-                return $m[1];
-            }, $from);
-        } catch (\Exception $e) {
-            return 0;
-        }
+            return $m[1];
+        }, $from);
     }
 
     /**
@@ -802,9 +739,7 @@ class Strings
     public static function pluralize(string $a, string $b): string
     {
         if (self::endsWith($a, "_s")) {
-            $a = substr($a, 0, -2) . '';
-
-            return $a."_".$b."_s";
+            return substr($a, 0, -2)."_".$b."_s";
         }
 
         return $a."_".$b;
@@ -837,14 +772,13 @@ class Strings
 
         $dom = new \DOMDocument();
         $dom->loadXml($string);
+        $elements = $dom->getElementsByTagName($tag);
 
-        if ($dom->getElementsByTagName($tag)->length !== 1) {
+        if ($elements->length !== 1) {
             return null;
         }
 
-        $node = $dom->getElementsByTagName($tag)->item(0);
-
-        foreach ($node->childNodes as $child) {
+        foreach ($elements->item(0)->childNodes as $child) {
             if (!($child instanceof \DOMElement)) {
                 continue;
             }
@@ -852,9 +786,7 @@ class Strings
             $attrs = [];
 
             foreach ($child->attributes as $attr) {
-                $name = $attr->nodeName;
-                $value = $attr->nodeValue;
-                $attrs[$name] = $value;
+                $attrs[$attr->nodeName] = $attr->nodeValue;
             }
 
             $nodes[$child->tagName] = $attrs;
@@ -872,27 +804,7 @@ class Strings
      */
     public static function comparison(string $val1, string $val2, string $compare = "="): bool
     {
-        $allowedOperators = [
-            "=",
-            "!=",
-            ">",
-            ">=",
-            "<",
-            "<=",
-            "LIKE",
-            "NOT LIKE",
-            "IN",
-            "NOT IN",
-            "BETWEEN",
-            "NOT BETWEEN",
-            "REGEXP",
-            "NOT REGEXP",
-        ];
-
-        if (!in_array($compare, $allowedOperators)) {
-            $compare = "=";
-        }
-
+        // an unknown operator compares with "="
         switch ($compare) {
 
             default:
@@ -921,45 +833,40 @@ class Strings
                 return !Strings::contains($val1, $val2);
 
             case "IN":
-                $array = Strings::commaSeparatedValuesToArray($val2);
-
-                return in_array($val1, $array);
+                return in_array($val1, Strings::commaSeparatedValuesToArray($val2));
 
             case "NOT IN":
-                $array = Strings::commaSeparatedValuesToArray($val2);
-
-                return !in_array($val1, $array);
+                return !in_array($val1, Strings::commaSeparatedValuesToArray($val2));
 
             case "BETWEEN":
-                $limits = Strings::commaSeparatedValuesToArray($val2);
-
-                if (Arrays::count($limits) !== 2) {
-                    return false;
-                }
-
-                return $val1 >= $limits[0] && $val1 <= $limits[1];
+                return self::isBetween($val1, $val2) === true;
 
             case "NOT BETWEEN":
-                $limits = Strings::commaSeparatedValuesToArray($val2);
-
-                if (Arrays::count($limits) !== 2) {
-                    return false;
-                }
-
-                return !($val1 >= $limits[0] && $val1 <= $limits[1]);
+                return self::isBetween($val1, $val2) === false;
 
             case "REGEXP":
-                $regex = $val2;
-                $pattern = "/$regex/i";
-
-                return preg_match($pattern, $val1) == 1;
+                return preg_match("/$val2/i", $val1) == 1;
 
             case "NOT REGEXP":
-                $regex = $val2;
-                $pattern = "/$regex/i";
-
-                return preg_match($pattern, $val1) != 1;
+                return preg_match("/$val2/i", $val1) != 1;
         }
+    }
+
+    /**
+     * @param string $value
+     * @param string $limits two comma separated values
+     *
+     * @return bool|null null when $limits isn't two values
+     */
+    private static function isBetween(string $value, string $limits): ?bool
+    {
+        $limits = Strings::commaSeparatedValuesToArray($limits);
+
+        if (Arrays::count($limits) !== 2) {
+            return null;
+        }
+
+        return $value >= $limits[0] && $value <= $limits[1];
     }
 
     /**
@@ -1097,7 +1004,7 @@ class Strings
         while ($n > 0) {
             $n--; // shift to 0..25
             $out = chr(($n % 26) + 65) . $out; // 65 = 'A'
-            $n = function_exists('intdiv') ? intdiv($n, 26) : (int) floor($n / 26);
+            $n = intdiv($n, 26);
         }
 
         return $out;
@@ -1195,7 +1102,7 @@ class Strings
      * @param string $divider The character to use as the word divider in the slug. Defaults to '-'.
      * @return string A URL-friendly slug generated from the input text.
      */
-    public static function slugify(string$text, string $divider = '-'): string
+    public static function slugify(string $text, string $divider = '-'): string
     {
         // replace non letter or digits by divider
         $text = preg_replace('~[^\pL\d]+~u', $divider, $text);
@@ -1246,25 +1153,14 @@ class Strings
             return $content;
         }
 
-        // Convert all newline types to <br> tags
         // Handle CRLF first, then CR, then LF to avoid double processing
-        $content = str_replace("\r\n", "<br>", $content);
-        $content = str_replace("\r", "<br>", $content);
-        $content = str_replace("\n", "<br>", $content);
-
-        return $content;
+        return str_replace(["\r\n", "\r", "\n"], "<br>", $content);
     }
 
     /**
      * Handles escaping and unescaping of slashes in input values, with special
      * handling for JSON strings to prevent corruption during processing.
      *
-     * @param mixed $value The input value to process, which can be a string,
-     *                     array, or other data type.
-     * @return string The processed value with appropriate escaping or unescaping
-     *               applied based on its type and content.
-     */
-    /**
      * @param mixed $value
      * @return array<mixed>|string  string for scalar/JSON inputs; the original array for array inputs
      *                (WordPress meta functions serialize arrays natively — casting to string

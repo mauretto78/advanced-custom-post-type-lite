@@ -7204,3 +7204,6 @@ msgstr ""
 
 #~ msgid "Self-referential  useful for parent/child hierarchies"
 #~ msgstr "Саморефрентный — полезен для иерархий родитель/дочерний"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

@@ -28,11 +28,7 @@ class Profiler
      */
     public static function start($name)
     {
-        if (ACPT_LITE_DEV_MODE) {
-            add_action('init', function () use ($name) {
-                do_action(self::START_ACTION, $name);
-            });
-        }
+        self::doOnInit(self::START_ACTION, $name);
     }
 
     /**
@@ -43,11 +39,7 @@ class Profiler
      */
     public static function lap($name)
     {
-        if (ACPT_LITE_DEV_MODE) {
-            add_action('init', function () use ($name) {
-                do_action(self::LAP_ACTION, $name);
-            });
-        }
+        self::doOnInit(self::LAP_ACTION, $name);
     }
 
     /**
@@ -58,11 +50,7 @@ class Profiler
      */
     public static function stop($name)
     {
-        if (ACPT_LITE_DEV_MODE) {
-            add_action('init', function () use ($name) {
-                do_action(self::STOP_ACTION, $name);
-            });
-        }
+        self::doOnInit(self::STOP_ACTION, $name);
     }
 
     /**
@@ -85,9 +73,23 @@ class Profiler
             self::LOG_EMERGENCY,
         ];
 
-        if (ACPT_LITE_DEV_MODE && in_array($level, $levels)) {
-            add_action('init', function () use ($level, $message) {
-                do_action($level, $message);
+        if (in_array($level, $levels)) {
+            self::doOnInit($level, $message);
+        }
+    }
+
+    /**
+     * In dev mode, fire the Query Monitor action on 'init'.
+     *
+     * @param non-empty-string $action
+     * @param string $argument
+     * @return void
+     */
+    private static function doOnInit($action, $argument): void
+    {
+        if (ACPT_LITE_DEV_MODE) {
+            add_action('init', function () use ($action, $argument) {
+                do_action($action, $argument);
             });
         }
     }

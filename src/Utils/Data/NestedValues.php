@@ -85,14 +85,10 @@ class NestedValues
             foreach ($value as $singleValue) {
                 if (isset($singleValue[$child->getName()])) {
                     $raw = $singleValue[$child->getName()];
-                    $rawValue = self::getRawValue($type, $raw, $child->getName());
-                    // finally append $rawValue to $values
-                    if ($index !== null) {
-                        $savedValues[$child->getNormalizedName()][$index] = $rawValue;
-                    } else {
-                        $savedValues[$child->getNormalizedName()][$i] = $rawValue;
-                    }
 
+                    $rawValue = self::getRawValue($type, $raw, $child->getName());
+
+                    $savedValues[$child->getNormalizedName()][$index ?? $i] = $rawValue;
                     $i++;
                 }
             }

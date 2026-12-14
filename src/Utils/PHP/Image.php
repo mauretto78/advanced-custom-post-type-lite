@@ -27,11 +27,7 @@ class Image
 
             $pathInfo = pathinfo($attachment->getSrc());
 
-            if (!isset($pathInfo['extension'])) {
-                return $attachment->getSrc();
-            }
-
-            if (!isset($pathInfo['dirname'])) {
+            if (!isset($pathInfo['extension'], $pathInfo['dirname'])) {
                 return $attachment->getSrc();
             }
 

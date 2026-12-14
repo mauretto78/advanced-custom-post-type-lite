@@ -238,14 +238,10 @@ class ACPT_Lite_Plugin
 
     private function initACPTDB(): void
     {
-        try {
-            $cache = self::getCache();
+        $cache = self::getCache();
 
-            if ($cache !== null) {
-                ACPT_Lite_DB::injectCache($cache);
-            }
-        } catch (\Exception $exception) {
-            // do nothing
+        if ($cache !== null) {
+            ACPT_Lite_DB::injectCache($cache);
         }
     }
 
@@ -319,11 +315,7 @@ class ACPT_Lite_Plugin
      */
     private function setName(): void
     {
-        if (defined('ACPT_LITE_PLUGIN_NAME')) {
-            $this->name = ACPT_LITE_PLUGIN_NAME;
-        } else {
-            $this->name = plugin_dir_path(__FILE__);
-        }
+        $this->name = defined('ACPT_LITE_PLUGIN_NAME') ? ACPT_LITE_PLUGIN_NAME : plugin_dir_path(__FILE__);
     }
 
     /**
@@ -339,11 +331,7 @@ class ACPT_Lite_Plugin
      */
     private function setVersion(): void
     {
-        if (defined('ACPT_LITE_PLUGIN_VERSION')) {
-            $this->version = ACPT_LITE_PLUGIN_VERSION;
-        } else {
-            $this->version = '1.0.0';
-        }
+        $this->version = defined('ACPT_LITE_PLUGIN_VERSION') ? ACPT_LITE_PLUGIN_VERSION : '1.0.0';
     }
 
     /**

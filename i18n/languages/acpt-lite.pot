@@ -6427,3 +6427,6 @@ msgstr ""
 
 msgid "\"type\" and \"original_name\" are reserved in a nested repeater"
 msgstr ""
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

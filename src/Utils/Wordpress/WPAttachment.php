@@ -8,6 +8,7 @@ use ACPT_Lite\Includes\ACPT_Lite_Cache;
 use ACPT_Lite\Includes\ACPT_Lite_Plugin;
 use ACPT_Lite\Utils\Data\Meta;
 use ACPT_Lite\Utils\PHP\Objects;
+use ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException;
 
 class WPAttachment implements \JsonSerializable
 {
@@ -89,10 +90,11 @@ class WPAttachment implements \JsonSerializable
             return new self();
         }
 
-        if (self::getFromCache($url) !== null) {
-            return self::getFromCache($url);
-        }
+        $cached = self::getFromCache($url);
 
+        if ($cached !== null) {
+            return $cached;
+        }
 
         $uploadDir = wp_get_upload_dir();
         $relativeUrl = self::toRelativeUploadPath($url, $uploadDir);
@@ -118,9 +120,8 @@ class WPAttachment implements \JsonSerializable
             }
 
             $attachment->src = $url;
-            $attachment->type = (!empty(wp_check_filetype($url)['type'])) ? wp_check_filetype($url)['type'] : 'image/jpeg';
+            $attachment->type = wp_check_filetype($url)['type'] ?: 'image/jpeg';
             $attachment->alt = '';
-            $attachment->metadata = [];
             $attachment->pathinfo = pathinfo($url);
             self::saveInCache($attachment, $url);
 
@@ -231,8 +232,10 @@ class WPAttachment implements \JsonSerializable
             return new self();
         }
 
-        if (self::getFromCache($id) !== null) {
-            return self::getFromCache($id);
+        $cached = self::getFromCache($id);
+
+        if ($cached !== null) {
+            return $cached;
         }
 
         $post = get_post((int)$id);
@@ -262,7 +265,7 @@ class WPAttachment implements \JsonSerializable
         }
 
         try {
-            $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
+            $cacheKey = self::cacheKey($identifier);
             $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
@@ -270,11 +273,7 @@ class WPAttachment implements \JsonSerializable
             }
 
             return ACPT_Lite_Cache::quietly(fn () => $cache->deleteItem($cacheKey));
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-
-            return false;
-        } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
 
             return false;
@@ -294,23 +293,17 @@ class WPAttachment implements \JsonSerializable
         }
 
         try {
-            $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
-
+            $cacheKey = self::cacheKey($identifier);
             $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
 
             if (!$cachedElement->isHit()) {
                 return null;
             }
 
-            if ($cachedElement->get() instanceof WPAttachment) {
-                return $cachedElement->get();
-            }
+            $attachment = $cachedElement->get();
 
-            return null;
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-            return null;
-        } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
+            return $attachment instanceof WPAttachment ? $attachment : null;
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
             return null;
         }
@@ -329,16 +322,24 @@ class WPAttachment implements \JsonSerializable
         }
 
         try {
-            $cacheKey = md5(self::CACHE_KEY_PREFIX.$identifier);
+            $cacheKey = self::cacheKey($identifier);
             $cachedElement = ACPT_Lite_Cache::quietly(fn () => $cache->getItem($cacheKey));
             $tag = md5(WPAttachment::class);
             $cachedElement->addTag($tag)->set($attachment)->expiresAfter(self::CACHE_TTL);
             ACPT_Lite_Cache::quietly(fn () => $cache->save($cachedElement));
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-        } catch (\ACPT_Lite\Vendor\Psr\Cache\InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
         }
+    }
+
+    /**
+     * @param string|int $identifier
+     *
+     * @return string
+     */
+    private static function cacheKey($identifier): string
+    {
+        return md5(self::CACHE_KEY_PREFIX.$identifier);
     }
 
     /**
@@ -362,7 +363,8 @@ class WPAttachment implements \JsonSerializable
         $this->type = $attachment->post_mime_type;
         $this->caption = $attachment->post_excerpt;
         $this->description = $attachment->post_content;
-        $this->href = get_permalink($attachmentId) !== false ? get_permalink($attachmentId) : null;
+        $permalink = get_permalink($attachmentId);
+        $this->href = $permalink !== false ? $permalink : null;
         $this->src = $this->obtainSrc($attachment, $metadata);
         $this->title = $attachment->post_title;
         $this->metadata = ($metadata !== false) ? $metadata : [];
@@ -377,27 +379,11 @@ class WPAttachment implements \JsonSerializable
      */
     private function obtainSrc(\WP_Post $attachment, $metadata): string
     {
-        if ($metadata === false) {
+        if ($metadata === false || !$this->isImage() || !isset($metadata['file'])) {
             return $attachment->guid;
         }
 
-        if (!$this->isImage()) {
-            return $attachment->guid;
-        }
-
-        if (!isset($metadata['file'])) {
-            return $attachment->guid;
-        }
-
-        $src = wp_upload_dir()['baseurl'];
-
-        if (!Strings::endsWith($src, '/')) {
-            $src .= '/';
-        }
-
-        $src .= $metadata['file'];
-
-        return $src;
+        return self::withTrailingSlash(wp_upload_dir()['baseurl']).$metadata['file'];
     }
 
     /**
@@ -447,31 +433,14 @@ class WPAttachment implements \JsonSerializable
      */
     public function getSrc(?string $size = null): ?string
     {
-        if (
-            $size != null &&
-            isset($this->getMetadata()['sizes']) &&
-            isset($this->getMetadata()['sizes'][$size]) &&
-            isset($this->getMetadata()['sizes'][$size]['file'])
-        ) {
-            $file = $this->getMetadata()['sizes'][$size]['file'];
-            $basePathInfo = pathinfo($this->src);
+        if ($size != null && isset($this->metadata['sizes'][$size]['file'])) {
+            $file = $this->metadata['sizes'][$size]['file'];
+            $baseUrl = $this->sizesBaseUrl();
 
-            if (!isset($basePathInfo['dirname'])) {
-                return null;
-            }
-
-            $src = $basePathInfo['dirname'];
-
-            if (!Strings::endsWith($src, '/')) {
-                $src .= '/';
-            }
-
-            $src .= $file;
-
-            return $src;
+            return $baseUrl !== null ? $baseUrl.$file : null;
         }
 
-        return $this->src ?? null;
+        return $this->src;
     }
 
     /**
@@ -486,24 +455,40 @@ class WPAttachment implements \JsonSerializable
         }
 
         foreach ($this->getMetadata()['sizes'] as $size => $data) {
-            $basePathInfo = pathinfo($this->src);
+            $baseUrl = $this->sizesBaseUrl();
 
-            if (!isset($basePathInfo['dirname'])) {
-                continue;
+            if ($baseUrl !== null) {
+                $sizes[$size] = $baseUrl.$data['file'];
             }
-
-            $src = $basePathInfo['dirname'];
-
-            if (!Strings::endsWith($src, '/')) {
-                $src .= '/';
-            }
-
-            $src .= $data['file'];
-
-            $sizes[$size] = $src;
         }
 
         return $sizes;
+    }
+
+    /**
+     * The folder URL of the resized copies: the attachment's own folder, with a trailing slash.
+     *
+     * @return string|null
+     */
+    private function sizesBaseUrl(): ?string
+    {
+        $basePathInfo = pathinfo($this->src);
+
+        if (!isset($basePathInfo['dirname'])) {
+            return null;
+        }
+
+        return self::withTrailingSlash($basePathInfo['dirname']);
+    }
+
+    /**
+     * @param string $url
+     *
+     * @return string
+     */
+    private static function withTrailingSlash(string $url): string
+    {
+        return Strings::endsWith($url, '/') ? $url : $url.'/';
     }
 
     /**
@@ -569,25 +554,7 @@ class WPAttachment implements \JsonSerializable
      */
     public function isAudio(): bool
     {
-        if ($this->type === null) {
-            return false;
-        }
-
-        if (Strings::contains('audio', $this->type)) {
-            return true;
-        }
-
-        if (empty($this->metadata)) {
-            return false;
-        }
-
-        if (!isset($this->metadata['mime_type'])) {
-            return false;
-        }
-
-        $mimeType = $this->metadata['mime_type'];
-
-        return Strings::contains('audio', $mimeType);
+        return $this->typeOrMimeTypeContains('audio');
     }
 
     /**
@@ -595,10 +562,6 @@ class WPAttachment implements \JsonSerializable
      */
     public function isSVG(): bool
     {
-        if ($this->type === null) {
-            return false;
-        }
-
         return $this->type === 'image/svg+xml';
     }
 
@@ -615,10 +578,6 @@ class WPAttachment implements \JsonSerializable
             return true;
         }
 
-        if (empty($this->metadata)) {
-            return false;
-        }
-
         return isset($this->metadata['image_meta']);
     }
 
@@ -627,25 +586,29 @@ class WPAttachment implements \JsonSerializable
      */
     public function isVideo(): bool
     {
+        return $this->typeOrMimeTypeContains('video');
+    }
+
+    /**
+     * @param string $needle
+     *
+     * @return bool
+     */
+    private function typeOrMimeTypeContains(string $needle): bool
+    {
         if ($this->type === null) {
             return false;
         }
 
-        if (Strings::contains('video', $this->type)) {
+        if (Strings::contains($needle, $this->type)) {
             return true;
-        }
-
-        if (empty($this->metadata)) {
-            return false;
         }
 
         if (!isset($this->metadata['mime_type'])) {
             return false;
         }
 
-        $mimeType = $this->metadata['mime_type'];
-
-        return Strings::contains('video', $mimeType);
+        return Strings::contains($needle, $this->metadata['mime_type']);
     }
 
     /**
@@ -707,11 +670,14 @@ class WPAttachment implements \JsonSerializable
         $size = $props['size'] ?? null;
         $data = $props['data'] ?? [];
 
+        $img = function (?string $src) use ($data, $class, $style, $w, $h): string {
+            return "<img ".$this->dataAttrString($data)." data-id='".$this->id."' class='".$class."' style='".$style."' src='".$src."' alt='".$this->alt."' title='".$this->title."' width='".$w."' height='".$h."' loading='lazy' decoding='async' />";
+        };
+
         if ($size) {
-            return "<img ".$this->dataAttrString($data)." data-id='".$this->id."' class='".$class."' style='".$style."' src='".$this->getSrc($size)."' alt='".$this->alt."' title='".$this->title."' width='".$w."' height='".$h."' loading='lazy' decoding='async' />";
+            return $img($this->getSrc($size));
         }
 
-        $thumbnail = $this->getSrc('thumbnail');
         $medium = $this->getSrc('medium');
         $large  = $this->getSrc('large');
 
@@ -719,7 +685,7 @@ class WPAttachment implements \JsonSerializable
         $picture .= '<source media="(min-width:1024px)" srcset="'.$this->src.'">';
         $picture .= '<source media="(min-width:321px)" srcset="'.$large.'">';
         $picture .= '<source media="(max-width:320px)" srcset="'.$medium.'">';
-        $picture .= "<img ".$this->dataAttrString($data)." data-id='".$this->id."' class='".$class."' style='".$style."' src='".$this->src."' alt='".$this->alt."' title='".$this->title."' width='".$w."' height='".$h."' loading='lazy' decoding='async' />";
+        $picture .= $img($this->src);
         $picture .= "</picture>";
 
         return $picture;
@@ -791,20 +757,10 @@ class WPAttachment implements \JsonSerializable
      */
     public function __toString()
     {
-        if (!empty($this->getAlt())) {
-            return $this->getAlt();
-        }
-
-        if (!empty($this->getTitle())) {
-            return $this->getTitle();
-        }
-
-        if (!empty($this->getDescription())) {
-            return $this->getDescription();
-        }
-
-        if (!empty($this->getCaption())) {
-            return $this->getCaption();
+        foreach ([$this->alt, $this->title, $this->description, $this->caption] as $text) {
+            if (!empty($text)) {
+                return $text;
+            }
         }
 
         return $this->getSrc();
@@ -819,14 +775,14 @@ class WPAttachment implements \JsonSerializable
 
         return [
             'id' => $this->id,
-            'alt' => !empty($this->alt) ? $this->alt : "",
+            'alt' => $this->alt ?: "",
             'thumbnailId' => $this->thumbnailId,
             'type' => $this->type,
-            'caption' => !empty($this->caption) ? $this->caption : "",
-            'description' => !empty($this->description) ? $this->description : "",
+            'caption' => $this->caption ?: "",
+            'description' => $this->description ?: "",
             'href' => $this->href,
             'src' => $this->src,
-            'title' => !empty($this->title) ? $this->title : "",
+            'title' => $this->title ?: "",
             'metadata' => $this->metadata,
             'path' => $this->path,
             'pathinfo' => $this->pathinfo,

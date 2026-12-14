@@ -48,7 +48,11 @@ class SaveWooCommerceProductDataFieldsCommand implements CommandInterface
 
         $productData = WooCommerceProductDataRepository::get([
             'id' => $data['productDataId']
-        ])[0];
+        ])[0] ?? null;
+
+        if ($productData === null) {
+            throw new \InvalidArgumentException("Product data `{$data['productDataId']}` not found.");
+        }
 
         foreach ($data['fields'] as $fieldIndex => $field) {
             $fieldModel = WooCommerceProductDataFieldModel::hydrateFromArray([
@@ -90,7 +94,7 @@ class SaveWooCommerceProductDataFieldsCommand implements CommandInterface
         WooCommerceProductDataRepository::saveFields($fields);
 
         // remove orphans
-        WooCommerceProductDataRepository::removeFieldsOrphans($ids);
+        WooCommerceProductDataRepository::removeFieldsOrphans($ids, $productData->getId());
 
         return $ids;
     }

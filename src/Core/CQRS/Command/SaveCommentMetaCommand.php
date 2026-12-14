@@ -41,20 +41,9 @@ class SaveCommentMetaCommand extends AbstractSaveMetaCommand implements CommandI
         $fieldEntries = [];
 
         foreach ($this->metaGroups as $metaGroup) {
-            foreach ($metaGroup->getBoxes() as $boxModel) {
-                foreach ($boxModel->getFields() as $fieldModel) {
-                    if ($this->hasField($fieldModel)) {
-                        $fieldModel->setBelongsToLabel(MetaTypes::COMMENT);
-                        $elementId = $this->commentId;
-
-                        $fieldEntries[] = [
-                            'field'     => $fieldModel,
-                            'elementId' => $elementId,
-                            'belongsTo' => MetaTypes::COMMENT,
-                        ];
-                    }
-                }
-            }
+            $fieldEntries = array_merge($fieldEntries, $this->groupFieldEntries($metaGroup, MetaTypes::COMMENT, function () {
+                return $this->commentId;
+            }));
         }
 
         $this->validateAndSaveFields($fieldEntries);

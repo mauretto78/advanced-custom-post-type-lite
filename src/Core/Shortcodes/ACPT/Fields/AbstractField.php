@@ -143,13 +143,15 @@ abstract class AbstractField
             return null;
         }
 
+        $dbField = Strings::toDBFormat($field);
+
         if (isset($groupRawValue['blocks']) &&
            isset($groupRawValue['blocks'][$this->payload->blockIndex]) &&
            isset($groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName]) &&
-           isset($groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][Strings::toDBFormat($field)]) &&
-           isset($groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][Strings::toDBFormat($field)][$this->payload->index])
+           isset($groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][$dbField]) &&
+           isset($groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][$dbField][$this->payload->index])
         ) {
-            return $groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][Strings::toDBFormat($field)][$this->payload->index];
+            return $groupRawValue['blocks'][$this->payload->blockIndex][$this->payload->blockName][$dbField][$this->payload->index];
         }
 
         return null;
@@ -247,33 +249,17 @@ abstract class AbstractField
             $renderedList[] = $this->addBeforeAndAfter($item);
         }
 
-        if ($list === 'ul') {
-            $return = '<ul>';
+        if ($list === 'ul' || $list === 'ol') {
+            $return = '<'.$list.'>';
 
             foreach ($renderedList as $element) {
                 $return .= '<li class="'.$classes.'">'.esc_html($element).'</li>';
             }
 
-            $return .= '</ul>';
-
-            return $return;
+            return $return.'</'.$list.'>';
         }
 
-        if ($list === 'ol') {
-            $return = '<ol>';
-
-            foreach ($renderedList as $element) {
-                $return .= '<li class="'.$classes.'">'.esc_html($element).'</li>';
-            }
-
-            $return .= '</ol>';
-
-            return $return;
-        }
-
-        $separator = $separator ?? ',';
-
-        return implode($separator, $renderedList);
+        return implode($separator ?? ',', $renderedList);
     }
 
     /**
@@ -395,18 +381,14 @@ abstract class AbstractField
                         isset($groupRawValue[$parent][$index[0]][$field]) &&
                         isset($groupRawValue[$parent][$index[0]][$field][$index[1]])
                     ) {
-                        $data = $groupRawValue[$parent][$index[0]][$field][$index[1]];
-
-                        return $data;
+                        return $groupRawValue[$parent][$index[0]][$field][$index[1]];
                     }
                 }
 
                 $field = Strings::toDBFormat($this->payload->field);
 
                 if (isset($groupRawValue[$field]) && isset($groupRawValue[$field][$this->payload->index])) {
-                    $data = $groupRawValue[$field][$this->payload->index];
-
-                    return $data;
+                    return $groupRawValue[$field][$this->payload->index];
                 }
 
                 return null;
@@ -415,9 +397,17 @@ abstract class AbstractField
             $value['value'] = $this->fetchMeta($this->getKey());
         }
 
+        $key = $this->getKey();
+
         foreach (ExtraFields::ALLOWED_VALUES as $extra) {
-            if (!isset($value[$extra]) && $this->fetchMeta($this->getKey() . '_' . $extra)) {
-                $value[$extra] = $this->fetchMeta($this->getKey() . '_' . $extra);
+            if (isset($value[$extra])) {
+                continue;
+            }
+
+            $extraValue = $this->fetchMeta($key . '_' . $extra);
+
+            if ($extraValue) {
+                $value[$extra] = $extraValue;
             }
         }
 
@@ -431,10 +421,6 @@ abstract class AbstractField
     protected function getAttachments(array $rawData)
     {
         $attachments = [];
-
-        if (!isset($rawData['value'])) {
-            return $attachments;
-        }
 
         if (empty($rawData['value'])) {
             return $attachments;
@@ -459,7 +445,7 @@ abstract class AbstractField
                 $attachment = WPAttachment::fromUrl($url);
 
                 if (!$attachment->isEmpty()) {
-                    $attachments[] = WPAttachment::fromUrl($url);
+                    $attachments[] = $attachment;
                 }
             }
         }

@@ -3,10 +3,10 @@
 namespace ACPT_Lite\Core\Generators\Taxonomy;
 
 use ACPT_Lite\Constants\MetaGroupDisplay;
+use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\Generators\AbstractGenerator;
-use ACPT_Lite\Core\Helper\Fields;
-use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
+use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\PHP\Cookie;
 
@@ -60,72 +60,26 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
     }
 
     /**
-     * @param MetaBoxModel $boxModel
-     *
-     * @return string
-     */
-    protected function getIdName(MetaBoxModel $boxModel)
-    {
-        $idName = Strings::toDBFormat($boxModel->getName()).'_'.$boxModel->getId();
-
-        return esc_html($idName);
-    }
-
-    /**
      * @return string
      */
     private function standardView()
     {
         $return = '<div class="acpt-metabox meta-box-sortables taxonomy-meta-box-group" id="'.$this->groupModel->getId().'">';
 
-        wp_editor('', 'no-show');
+        wp_editor('', 'no-show'); // Hack for enqueuing WP Editor
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $rows = $this->fieldRows($metaBoxModel->getFields());
-            $hideTitle = $metaBoxModel->getSetting("hide_title") ? true : false;
-            $hideToggle = $metaBoxModel->getSetting("hide_toggle") ? true : false;
-            if (!empty($rows)) {
+        // CCT record id
+        if (!empty($this->termId)) {
+            $return .= self::cctRecordIdInput($this->groupModel, ['termId' => $this->termId], false);
+        }
 
-                // COOKIES
-                $tagId = $_GET['tag_ID'] ?? null;
-                $className = 'acpt-metabox acpt-tax-meta-box term-'.$tagId.' postbox';
-                $cookieName = 'acpt-metabox_acpt-tax-meta-box_term-'.$tagId.'_postbox_closed';
-                if (isset($_COOKIE[$cookieName]) && $_COOKIE[$cookieName] == 1) {
-                    $className .= ' closed';
-                }
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible, $rows]) {
+            // COOKIES
+            $tagId = $_GET['tag_ID'] ?? null;
+            $className = $this->postboxClassName('acpt-tax-meta-box', 'term-'.$tagId, $isVisible);
+            $body = '<div class="taxonomy-meta-fields inside no-margin">'.$this->fieldRowsHtml($rows).'</div>';
 
-                $return .= '<div class="'.$className.'" id="'.$this->getIdName($metaBoxModel).'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-                $return .= '<div class="postbox-header">';
-
-                if ($hideTitle === false) {
-                    $return .= '<h2 class="hndle ui-sortable-handle">'. $this->metaBoxHeading($metaBoxModel) . '</h2>';
-                }
-
-                if ($hideToggle === false) {
-                    $return .= '<div class="handle-actions hide-if-no-js">';
-                    $return .= '<button type="button" class="handlediv" aria-expanded="true">';
-                    $return .= '<span class="screen-reader-text">'.__('Activate/deactivate the panel', ACPT_LITE_PLUGIN_NAME).':</span>';
-                    $return .= '<span class="toggle-indicator acpt-toggle-indicator" data-target="'.$this->getIdName($metaBoxModel).'" aria-hidden="true"></span>';
-                    $return .= '</button>';
-                    $return .= '</div>';
-                }
-
-                $return .= "</div>";
-                $return .= '<div class="taxonomy-meta-fields inside no-margin">';
-
-                foreach ($rows as $row) {
-                    $return .= "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                    foreach ($row['fields'] as $field) {
-                        $return .= $field;
-                    }
-
-                    $return .= "</div>";
-                }
-
-                $return .= '</div>';
-                $return .= '</div>';
-            }
+            $return .= $this->postboxHtml($metaBoxModel, $className, 'h2', $body);
         }
 
         $return .= '</div>';
@@ -140,33 +94,20 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
     {
         $return = '<div class="acpt-metabox acpt-admin-accordion-wrapper" id="'.$this->groupModel->getId().'">';
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $rows = $this->fieldRows($metaBoxModel->getFields());
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible, $rows]) {
+            $activeClass = $this->isActiveTab($metaBoxModel->getId(), $index, $this->termId);
+            $itemClass = 'acpt-admin-accordion-item '.$activeClass.($isVisible ? '' : ' hidden');
+            $return .= '<div data-id="acpt_term_'.$this->termId.'_active_tab" class="'.$itemClass.'" data-target="'.$metaBoxModel->getId().'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
+            $return .= '<div class="acpt-admin-accordion-title">';
+            $return .= $this->metaBoxHeading($metaBoxModel);
+            $return .= '</div>';
 
-            if (!empty($rows)) {
-                $itemClass = 'acpt-admin-accordion-item '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).('');
-                $return .= '<div data-id="acpt_term_'.$this->termId.'_active_tab" class="'.$itemClass.'" data-target="'.$metaBoxModel->getId().'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-                $return .= '<div class="acpt-admin-accordion-title">';
-                $return .= $this->metaBoxHeading($metaBoxModel);
-                $return .= '</div>';
-
-                $return .= '<div id="'.$metaBoxModel->getId().'" class="acpt-admin-accordion-content">';
-                $return .= '<div class="taxonomy-meta-fields">';
-
-                foreach ($rows as $row) {
-                    $return .= "<div class='acpt-admin-meta-row ".$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId)."'>";
-
-                    foreach ($row['fields'] as $field) {
-                        $return .= $field;
-                    }
-
-                    $return .= "</div>";
-                }
-
-                $return .= '</div>';
-                $return .= '</div>';
-                $return .= '</div>';
-            }
+            $return .= '<div id="'.$metaBoxModel->getId().'" class="acpt-admin-accordion-content">';
+            $return .= '<div class="taxonomy-meta-fields">';
+            $return .= $this->fieldRowsHtml($rows, $activeClass);
+            $return .= '</div>';
+            $return .= '</div>';
+            $return .= '</div>';
         }
 
         $return .= '</div>';
@@ -183,19 +124,9 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
         $return .= '<div class="acpt-admin-horizontal-tabs-btn-wrapper">';
         $return .= '<div class="acpt-admin-horizontal-tabs">';
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $isVisible = true;
-
-            if ($isVisible) {
-                $rows = $this->fieldRows($metaBoxModel->getFields());
-
-                if (!empty($rows)) {
-                    $tabClass = 'acpt-admin-horizontal-tab '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
-                    $return .= '<div data-id="acpt_term_'.$this->termId.'_active_tab" class="'.$tabClass.'" data-target="'.$metaBoxModel->getId().'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-                    $return .= $metaBoxModel->getUiName();
-                    $return .= '</div>';
-                }
-            }
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible]) {
+            $tabClass = 'acpt-admin-horizontal-tab '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
+            $return .= $this->tabHtml('acpt_term_'.$this->termId.'_active_tab', $tabClass, $metaBoxModel);
         }
 
         $return .= '</div>';
@@ -203,29 +134,11 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
         $return .= '</div>';
         $return .= '<div class="acpt-admin-horizontal-panels">';
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $isVisible = true;
-
-            if ($isVisible) {
-                $rows = $this->fieldRows($metaBoxModel->getFields());
-
-                if (!empty($rows)) {
-                    $panelClass = 'acpt-admin-horizontal-panel '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
-                    $return .= '<div id="'.$metaBoxModel->getId().'" class="'.$panelClass.'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-
-                    foreach ($rows as $row) {
-                        $return .= "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                        foreach ($row['fields'] as $field) {
-                            $return .= $field;
-                        }
-
-                        $return .= "</div>";
-                    }
-
-                    $return .= '</div>';
-                }
-            }
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible, $rows]) {
+            $panelClass = 'acpt-admin-horizontal-panel '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
+            $return .= '<div id="'.$metaBoxModel->getId().'" class="'.$panelClass.'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
+            $return .= $this->fieldRowsHtml($rows);
+            $return .= '</div>';
         }
 
         $return .= '</div>';
@@ -245,47 +158,19 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
         $return .= '<div class="acpt-metabox acpt-admin-vertical-tabs-wrapper" id="'.$this->groupModel->getId().'">';
         $return .= '<div class="acpt-admin-vertical-tabs">';
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $isVisible = true;
-
-            if ($isVisible) {
-                $rows = $this->fieldRows($metaBoxModel->getFields());
-
-                if (!empty($rows)) {
-                    $tabClass = 'acpt-admin-vertical-tab '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
-                    $return .= '<div data-id="acpt_term_'.$this->termId.'_active_tab" class="'.$tabClass.'" data-target="'.$metaBoxModel->getId().'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-                    $return .= $metaBoxModel->getUiName();
-                    $return .= '</div>';
-                }
-            }
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible]) {
+            $tabClass = 'acpt-admin-vertical-tab '.$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId).($isVisible ? '' : ' hidden');
+            $return .= $this->tabHtml('acpt_term_'.$this->termId.'_active_tab', $tabClass, $metaBoxModel);
         }
 
         $return .= '</div>';
         $return .= '<div class="acpt-admin-vertical-panels">';
 
-        foreach ($this->groupModel->getBoxes() as $index => $metaBoxModel) {
-            $isVisible = true;
-
-            if ($isVisible) {
-                $rows = $this->fieldRows($metaBoxModel->getFields());
-
-                if (!empty($rows)) {
-                    $panelClass = 'acpt-admin-vertical-panel '.($index === 0 ? 'active' : '').($isVisible ? '' : ' hidden');
-                    $return .= '<div id="'.$metaBoxModel->getId().'" class="'.$panelClass.'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
-
-                    foreach ($rows as $row) {
-                        $return .= "<div class='acpt-admin-meta-row ".$this->isActiveTab($metaBoxModel->getId(), $index, $this->termId)."'>";
-
-                        foreach ($row['fields'] as $field) {
-                            $return .= $field;
-                        }
-
-                        $return .= "</div>";
-                    }
-
-                    $return .= '</div>';
-                }
-            }
+        foreach ($this->boxes() as [$index, $metaBoxModel, $isVisible, $rows]) {
+            $panelClass = 'acpt-admin-vertical-panel '.($index === 0 ? 'active' : '').($isVisible ? '' : ' hidden');
+            $return .= '<div id="'.$metaBoxModel->getId().'" class="'.$panelClass.'" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'">';
+            $return .= $this->fieldRowsHtml($rows, $this->isActiveTab($metaBoxModel->getId(), $index, $this->termId));
+            $return .= '</div>';
         }
 
         $return .= '</div>';
@@ -295,41 +180,25 @@ class TaxonomyMetaGroupGenerator extends AbstractGenerator
     }
 
     /**
-     * @param array<int, \ACPT_Lite\Core\Models\Meta\MetaFieldModel> $fields
+     * @return \Generator<int, array{0: int, 1: MetaBoxModel, 2: bool, 3: array<int, array<string, mixed>>}>
+     */
+    private function boxes(): \Generator
+    {
+        return $this->boxesWithRows($this->groupModel, $this->termId, MetaTypes::TAXONOMY, function (array $fields) {
+            return $this->fieldRows($fields);
+        });
+    }
+
+    /**
+     * @param array<int, MetaFieldModel> $fields
      *
-     * @return array<int|string, array<string, mixed>>
+     * @return array<int, array<string, mixed>>
      */
     private function fieldRows(array $fields): array
     {
-        $rows = Fields::extractFieldRows($fields);
-        $fieldRows = [];
-        $visibleFieldsTotalCount = 0;
-
-        // build the field rows array
-        foreach ($rows as $index => $row) {
-            $visibleFieldsRowCount = 0;
-
-            foreach ($row as $field) {
-                $fieldGenerator = new TaxonomyMetaBoxFieldGenerator($field, $this->termId);
-                $taxonomyField = $fieldGenerator->generate();
-
-                if ($taxonomyField) {
-                    if ($taxonomyField->isVisible()) {
-                        $visibleFieldsTotalCount++;
-                        $visibleFieldsRowCount++;
-                    }
-
-                    $fieldRows[$index]['fields'][] = $taxonomyField->render();
-                    $fieldRows[$index]['isVisible'] = $visibleFieldsRowCount;
-                }
-            }
-        }
-
-        if ($visibleFieldsTotalCount > 0) {
-            return $fieldRows;
-        }
-
-        return [];
+        return $this->buildFieldRows($fields, function (MetaFieldModel $field) {
+            return (new TaxonomyMetaBoxFieldGenerator($field, $this->termId))->generate();
+        });
     }
 
     /**

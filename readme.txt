@@ -3,9 +3,9 @@ Contributors: mauretto78
 Donate link: https://acpt.io
 Tags: custom post type, custom post types, taxonomy, custom fields, meta box
 Requires at least: 6.5
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.1.5
+Stable tag: 2.1.6
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -259,6 +259,17 @@ Based on ACPT v2.1.12.
 * Narrow fields and long field names fit in the field group editor
 * Two new public PHP functions, `get_acpt_meta_group_structure()` and `add_acpt_meta_fields()`, let other plugins read a field group's structure and add fields to it
 * Back-end improvements and fixes from ACPT v2.1.12
+
+= 2.1.6 =
+
+Based on ACPT v2.1.14.
+
+* The post edit screen loads faster on sites with many post types, and scripts that read the fields of many posts no longer run out of memory
+* The Auto slug option starts on for a new field or meta box, so the slug follows the label you type
+* Removing the last field of a WooCommerce product data tab no longer deletes the fields of every tab
+* The loading spinner turns in place instead of wobbling
+* Two new public PHP functions, `find_acpt_meta_group_id()` and `get_acpt_storage_keys_in_use()`, let migration tools spot name and meta key clashes before an import, and `remove_acpt_meta_group()` / `remove_acpt_meta_fields()` can now remove fields without deleting the values another field group shares
+* Back-end improvements and fixes from ACPT v2.1.14
 
 = 2.1.5 =
 

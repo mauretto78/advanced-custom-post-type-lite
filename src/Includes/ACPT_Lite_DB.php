@@ -70,6 +70,32 @@ class ACPT_Lite_DB
     private static ?ExtendedCacheItemPoolInterface $cache = null;
 
     /**
+     * The tables of each feature that can be switched off, created or dropped in this
+     * order, and the cache tag cleared afterwards (see removeOrCreateFeatureTables()).
+     */
+    private const FEATURE_TABLES = [
+        SettingsModel::ENABLE_META => [MetaRepository::class, [
+            self::TABLE_META_FIELD,
+            self::TABLE_META_BOX,
+            self::TABLE_META_GROUP,
+            self::TABLE_META_GROUP_BELONG,
+            self::TABLE_META_OPTION,
+        ]],
+        SettingsModel::ENABLE_CPT => [CustomPostTypeRepository::class, [
+            self::TABLE_CUSTOM_POST_TYPE,
+        ]],
+        SettingsModel::ENABLE_TAX => [TaxonomyRepository::class, [
+            self::TABLE_TAXONOMY,
+            self::TABLE_TAXONOMY_PIVOT,
+        ]],
+        "woocommerce" => [WooCommerceProductDataRepository::class, [
+            self::TABLE_WOOCOMMERCE_PRODUCT_DATA,
+            self::TABLE_WOOCOMMERCE_PRODUCT_DATA_FIELD,
+            self::TABLE_WOOCOMMERCE_PRODUCT_DATA_OPTION,
+        ]],
+    ];
+
+    /**
      * @var bool|null
      */
     private static ?bool $supportsInnoDB = null;
@@ -421,80 +447,27 @@ class ACPT_Lite_DB
      */
     public static function removeOrCreateFeatureTables(string $feature, string $action = "create"): void
     {
-        $allowedActions = [
-            "create",
-            "delete",
-        ];
-
-        if (!in_array($action, $allowedActions)) {
+        if (!in_array($action, ["create", "delete"])) {
             return;
         }
 
-        // create tables
-        if ($action === "create") {
-            $schema = ACPT_Lite_Schema::get();
+        $schema = ($action === "create") ? ACPT_Lite_Schema::get() : [];
 
-            switch ($feature) {
-                case SettingsModel::ENABLE_META:
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION)]['create']);
-                    ACPT_Lite_DB::invalidateCacheTag(MetaRepository::class);
-                    break;
+        if (!isset(self::FEATURE_TABLES[$feature])) {
+            return;
+        }
 
-                case SettingsModel::ENABLE_CPT:
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_CUSTOM_POST_TYPE)]['create']);
-                    ACPT_Lite_DB::invalidateCacheTag(CustomPostTypeRepository::class);
-                    break;
+        [$cacheTag, $tables] = self::FEATURE_TABLES[$feature];
 
-                case SettingsModel::ENABLE_TAX:
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_TAXONOMY)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_TAXONOMY_PIVOT)]['create']);
-                    ACPT_Lite_DB::invalidateCacheTag(TaxonomyRepository::class);
-                    break;
-
-                case "woocommerce":
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_FIELD)]['create']);
-                    ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_OPTION)]['create']);
-                    ACPT_Lite_DB::invalidateCacheTag(WooCommerceProductDataRepository::class);
-                    break;
+        foreach ($tables as $table) {
+            if ($action === "create") {
+                ACPT_Lite_DB::executeQueryOrThrowException($schema[ACPT_Lite_DB::prefixedTableName($table)]['create']);
+            } else {
+                self::dropTable($table);
             }
         }
 
-        // delete tables
-        if ($action === "delete") {
-            switch ($feature) {
-                case SettingsModel::ENABLE_META:
-                    self::dropTable(ACPT_Lite_DB::TABLE_META_FIELD);
-                    self::dropTable(ACPT_Lite_DB::TABLE_META_BOX);
-                    self::dropTable(ACPT_Lite_DB::TABLE_META_GROUP);
-                    self::dropTable(ACPT_Lite_DB::TABLE_META_GROUP_BELONG);
-                    self::dropTable(ACPT_Lite_DB::TABLE_META_OPTION);
-                    ACPT_Lite_DB::invalidateCacheTag(MetaRepository::class);
-                    break;
-
-                case SettingsModel::ENABLE_CPT:
-                    self::dropTable(ACPT_Lite_DB::TABLE_CUSTOM_POST_TYPE);
-                    ACPT_Lite_DB::invalidateCacheTag(CustomPostTypeRepository::class);
-                    break;
-
-                case SettingsModel::ENABLE_TAX:
-                    self::dropTable(ACPT_Lite_DB::TABLE_TAXONOMY);
-                    self::dropTable(ACPT_Lite_DB::TABLE_TAXONOMY_PIVOT);
-                    ACPT_Lite_DB::invalidateCacheTag(TaxonomyRepository::class);
-                    break;
-
-                case "woocommerce":
-                    self::dropTable(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA);
-                    self::dropTable(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_FIELD);
-                    self::dropTable(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_OPTION);
-                    ACPT_Lite_DB::invalidateCacheTag(WooCommerceProductDataRepository::class);
-                    break;
-            }
-        }
+        ACPT_Lite_DB::invalidateCacheTag($cacheTag);
     }
 
     /**
@@ -889,13 +862,11 @@ class ACPT_Lite_DB
         global $wpdb;
 
         $table = ACPT_Lite_DB::prefixedTableName($table);
-        $query = $wpdb->prepare('SHOW TABLES LIKE %s', $table);
 
-        if (! $wpdb->get_var($query) == $table) {
-            return false;
-        }
+        // escaped: `_` is a LIKE wildcard, `wp_my_table` would also match `wp_myXtable`
+        $query = $wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table));
 
-        return true;
+        return !empty($wpdb->get_var($query));
     }
 
     /**
@@ -960,6 +931,7 @@ class ACPT_Lite_DB
         }
 
         global $wpdb;
+
         $rows = $wpdb->get_results("SHOW COLUMNS FROM `".$table."`  ");
 
         foreach ($rows as $row) {

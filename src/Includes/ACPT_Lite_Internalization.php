@@ -53,8 +53,11 @@ class ACPT_Lite_Internalization
 
     public function run(): void
     {
-        $defaultLanguage = self::FALLBACK_LANGUAGE;
-        $moFile = file_exists($this->moFilePath($this->getLocale())) ? $this->moFilePath($this->getLocale()) : $this->moFilePath($defaultLanguage);
+        $moFile = $this->moFilePath($this->getLocale());
+
+        if (!file_exists($moFile)) {
+            $moFile = $this->moFilePath(self::FALLBACK_LANGUAGE);
+        }
 
         // Needed to load menu pages translations. Deferred to plugins_loaded
         // (rather than called synchronously here) so it doesn't force

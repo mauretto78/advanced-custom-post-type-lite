@@ -124,4 +124,58 @@ class AbstractController
         return str_replace([$directory, '/', '.php'], '', $string);
     }
 
+    /**
+     * Runs a command: {success: true}, or {success: false, error} once the exception it
+     * threw is logged.
+     *
+     * @param callable(): mixed $command
+     *
+     * @return array<string, mixed>
+     */
+    protected function runCommand(callable $command): array
+    {
+        try {
+            $command();
+
+            return [
+                'success' => true,
+            ];
+        } catch (\Exception $exception) {
+            do_action("acpt/error", $exception);
+
+            return [
+                'success' => false,
+                'error' => $exception->getMessage()
+            ];
+        }
+    }
+
+    /**
+     * Runs a save command and sends {<$resultKey>: <its result>, success: true} (200), or
+     * {success: false, error} (500) once the exception it threw is logged. With no
+     * $resultKey the result is left out.
+     *
+     * @param callable(): mixed $command
+     * @param string|null       $resultKey
+     */
+    protected function sendCommandResult(callable $command, ?string $resultKey = 'id'): void
+    {
+        try {
+            $result = $command();
+            $httpStatus = 200;
+            $return = ($resultKey === null) ? [] : [$resultKey => $result];
+            $return['success'] = true;
+        } catch (\Exception $exception) {
+            do_action("acpt/error", $exception);
+
+            $httpStatus = 500;
+            $return = [
+                'success' => false,
+                'error' => $exception->getMessage()
+            ];
+        }
+
+        wp_send_json($return, $httpStatus);
+    }
+
 }

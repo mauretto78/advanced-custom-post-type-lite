@@ -3,11 +3,9 @@
 namespace ACPT_Lite\Core\Generators\CustomPostType;
 
 use ACPT_Lite\Core\Generators\AbstractGenerator;
-use ACPT_Lite\Core\Helper\Fields;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
-use ACPT_Lite\Utils\PHP\Url;
 
 /**
  * *************************************************
@@ -43,11 +41,7 @@ class CustomPostTypeMetaBoxGenerator extends AbstractGenerator
             // post-less admin screen (upload.php, edit.php, …) this generator must not
             // build field HTML: the meta box would never render there anyway, and a
             // single throwing field (see FileField) would take the whole page down.
-            if (
-                ($postId === null && Url::pagenow() === 'post-new.php') ||
-                (isset($_GET['post']) && $_GET['post'] == $postId) ||
-                (isset($_GET['id']) && $_GET['id'] == $postId)
-            ) {
+            if (self::isPostEditScreen($postId)) {
                 $boxLabel = $this->metaBoxLabel($metaBoxModel);
                 $editButtonPlaceholder = $this->metaBoxEditButtonPlaceholder($metaBoxModel);
                 $randomId = Strings::generateRandomId();
@@ -63,15 +57,12 @@ class CustomPostTypeMetaBoxGenerator extends AbstractGenerator
                             echo '<span class="acpt-conditional-rules-box-marker" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'" style="display:none"></span>';
                             echo $editButtonPlaceholder;
 
-                            foreach ($rows as $row) {
-                                echo "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                                foreach ($row['fields'] as $field) {
-                                    echo $field;
-                                }
-
-                                echo "</div>";
+                            // CCT record id
+                            if (!empty($postId)) {
+                                echo self::cctRecordIdInput($metaBoxModel->getGroup(), ['postId' => $postId], false);
                             }
+
+                            echo $this->fieldRowsHtml($rows);
                         },
                         strtolower($postTypeName),
                         $metaBoxModel->getContext(),
@@ -127,34 +118,8 @@ class CustomPostTypeMetaBoxGenerator extends AbstractGenerator
      */
     private function fieldRows(array $fields, ?int $postId = null): array
     {
-        $rows = Fields::extractFieldRows($fields);
-        $fieldRows = [];
-        $visibleFieldsTotalCount = 0;
-
-        // build the field rows array
-        foreach ($rows as $index => $row) {
-            $visibleFieldsRowCount = 0;
-
-            foreach ($row as $field) {
-                $fieldGenerator = CustomPostTypeMetaBoxFieldGenerator::generate($field, $postId);
-
-                // @phpstan-ignore-next-line if.alwaysTrue
-                if ($fieldGenerator) {
-                    if ($fieldGenerator->isVisible()) {
-                        $visibleFieldsTotalCount++;
-                        $visibleFieldsRowCount++;
-                    }
-
-                    $fieldRows[$index]['fields'][] = $fieldGenerator->render();
-                    $fieldRows[$index]['isVisible'] = $visibleFieldsRowCount;
-                }
-            }
-        }
-
-        if ($visibleFieldsTotalCount > 0) {
-            return $fieldRows;
-        }
-
-        return [];
+        return $this->buildFieldRows($fields, function (MetaFieldModel $field) use ($postId) {
+            return CustomPostTypeMetaBoxFieldGenerator::generate($field, $postId);
+        });
     }
 }

@@ -6,7 +6,6 @@ use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Repository\MetaRepository;
 use ACPT_Lite\Core\Validators\ArgumentsArrayValidator;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
-use ACPT_Lite\Utils\PHP\Arrays;
 use Exception;
 
 class CopyMetaFieldCommand extends AbstractCopyCommand implements CommandInterface
@@ -107,17 +106,7 @@ class CopyMetaFieldCommand extends AbstractCopyCommand implements CommandInterfa
                 }
 
                 $duplicatedMetaField = $this->copyField($metaBoxField, $targetFieldModel->getBox());
-                $duplicatedMetaField->changeSort(Arrays::count($targetFieldModel->getBox()->getFields())+1);
-
-                if ($this->position !== null) {
-                    $duplicatedMetaField->changeSort($this->position+1);
-
-                    foreach ($targetFieldModel->getBox()->getFields() as $sort => $field) {
-                        $newSort = ($sort > $this->position) ? $sort+1 : $sort;
-                        $field->changeSort($newSort);
-                        MetaRepository::saveMetaBoxField($field);
-                    }
-                }
+                $this->placeCopy($duplicatedMetaField, $targetFieldModel->getBox()->getFields(), $this->position, [MetaRepository::class, 'saveMetaBoxField']);
 
                 switch ($targetFieldModel->getType()) {
                 }
@@ -135,18 +124,7 @@ class CopyMetaFieldCommand extends AbstractCopyCommand implements CommandInterfa
                 }
 
                 $duplicatedMetaField = $this->copyField($metaBoxField, $targetBoxModel);
-                $duplicatedMetaField->changeSort(Arrays::count($targetBoxModel->getFields())+1);
-
-                if ($this->position !== null) {
-                    $duplicatedMetaField->changeSort($this->position+1);
-
-                    foreach ($targetBoxModel->getFields() as $sort => $field) {
-                        $newSort = ($sort > $this->position) ? $sort+1 : $sort;
-                        $field->changeSort($newSort);
-                        MetaRepository::saveMetaBoxField($field);
-                    }
-                }
-
+                $this->placeCopy($duplicatedMetaField, $targetBoxModel->getFields(), $this->position, [MetaRepository::class, 'saveMetaBoxField']);
                 $duplicatedMetaField->setBlockId(null);
                 $duplicatedMetaField->setParentId(null);
                 $this->saveMetaField($duplicatedMetaField);

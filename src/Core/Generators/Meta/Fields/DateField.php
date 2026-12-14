@@ -25,11 +25,11 @@ class DateField extends AbstractField
     {
         $this->enqueueAssets();
 
-        $min           = $this->getAdvancedOption('min')         ?? null;
-        $max           = $this->getAdvancedOption('max')         ?? null;
+        $min           = $this->getAdvancedOption('min');
+        $max           = $this->getAdvancedOption('max');
         $displayFormat = $this->getAdvancedOption('date_format') ?? get_option('date_format') ?? 'Y-m-d';
         $momentFormat  = DateNormalizer::toMomentFormat($displayFormat);
-        $defaultValue  = $this->defaultDisplayDate($displayFormat);
+        $defaultValue  = $this->displayDateValue($displayFormat, [DateNormalizer::class, 'formatDate'], [DateNormalizer::class, 'toDate']);
         $cssClass      = 'acpt-datepicker acpt-admin-meta-field-input';
 
         if ($this->hasErrors()) {
@@ -66,40 +66,6 @@ class DateField extends AbstractField
         $field .= '<a href="#" data-target-id="' . Strings::esc_attr($this->getIdName()) . '" class="acpt-datepicker-clear">' . DatePicker::clearLabel() . '</a>';
 
         return $this->renderField($field);
-    }
-
-    /**
-     * Returns the stored canonical date (Y-m-d) re-formatted for display.
-     * Falls back to the raw default value when the stored value is not canonical.
-     */
-    private function defaultDisplayDate(string $displayFormat): ?string
-    {
-        try {
-            $raw = $this->getDefaultValue();
-
-            if (empty($raw)) {
-                return null;
-            }
-
-            // Canonical stored value — format for display
-            $formatted = DateNormalizer::formatDate($raw, $displayFormat);
-
-            if ($formatted !== null) {
-                return Strings::esc_attr($formatted);
-            }
-
-            // Fallback: try to parse whatever is stored and normalise
-            $canonical = DateNormalizer::toDate($raw);
-
-            if ($canonical !== null) {
-                return Strings::esc_attr(DateNormalizer::formatDate($canonical, $displayFormat));
-            }
-
-            return null;
-        } catch (\Exception $e) {
-            do_action('acpt/error', $e);
-            return null;
-        }
     }
 
     private function enqueueAssets(): void

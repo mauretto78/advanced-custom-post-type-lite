@@ -23,29 +23,7 @@ class WPLinks
      */
     public static function getNextLink($postId)
     {
-        // Get a global post reference since get_adjacent_post() references it
-        global $post;
-
-        // Store the existing post object for later so we don't lose it
-        $oldGlobal = $post;
-
-        // Get the post object for the specified post and place it in the global variable
-        $post = get_post((int)$postId);
-
-        // Get the post object for the previous post
-        $nextPost = get_next_post();
-
-        // Reset our global object
-        $post = $oldGlobal;
-
-        if (!$nextPost instanceof \WP_Post) {
-            return null;
-        }
-
-        return [
-                'title' => get_the_title($nextPost->ID),
-                'link' => get_permalink($nextPost->ID),
-        ];
+        return self::adjacentLink($postId, false);
     }
 
     /**
@@ -57,28 +35,31 @@ class WPLinks
      */
     public static function getPrevLink($postId)
     {
-        // Get a global post reference since get_adjacent_post() references it
+        return self::adjacentLink($postId, true);
+    }
+
+    /**
+     * @param string|int $postId
+     * @param bool $previous
+     * @return array{title: string, link: string|false}|null
+     */
+    private static function adjacentLink($postId, bool $previous): ?array
+    {
+        // get_adjacent_post() reads the global $post: point it at the given post, then restore it
         global $post;
 
-        // Store the existing post object for later so we don't lose it
         $oldGlobal = $post;
-
-        // Get the post object for the specified post and place it in the global variable
         $post = get_post((int)$postId);
-
-        // Get the post object for the previous post
-        $previousPost = get_previous_post();
-
-        // Reset our global object
+        $adjacentPost = $previous ? get_previous_post() : get_next_post();
         $post = $oldGlobal;
 
-        if (!$previousPost instanceof \WP_Post) {
+        if (!$adjacentPost instanceof \WP_Post) {
             return null;
         }
 
         return [
-            'title' => get_the_title($previousPost->ID),
-            'link' => get_permalink($previousPost->ID),
+            'title' => get_the_title($adjacentPost->ID),
+            'link' => get_permalink($adjacentPost->ID),
         ];
     }
 

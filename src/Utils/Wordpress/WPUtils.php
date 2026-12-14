@@ -91,11 +91,7 @@ class WPUtils
      */
     public static function removeEmptyParagraphs(string $value): ?string
     {
-        $value = wpautop($value);
-        $value = str_replace("<p></p>", "", $value);
-        $value = str_replace(PHP_EOL, "", $value);
-
-        return $value;
+        return str_replace(["<p></p>", PHP_EOL], "", wpautop($value));
     }
 
     /**
@@ -106,18 +102,10 @@ class WPUtils
         $siteName = get_bloginfo('name');
         $siteUrl = get_bloginfo('url');
 
-        if (has_custom_logo()) {
-            $imageUrl = wp_get_attachment_image_url(
-                get_theme_mod('custom_logo'),
-                'full'
-            );
+        $hasCustomLogo = has_custom_logo();
+        $imageUrl = $hasCustomLogo ? wp_get_attachment_image_url(get_theme_mod('custom_logo'), 'full') : get_site_icon_url(512);
 
-            return '<a href="'.esc_url($siteUrl).'"><img class="logo" src="' . ($imageUrl) . '" alt="' . $siteName . '"></a>';
-        }
-
-        $imageUrl = get_site_icon_url(512);
-
-        if (!empty($imageUrl)) {
+        if ($hasCustomLogo || !empty($imageUrl)) {
             return '<a href="'.esc_url($siteUrl).'"><img class="logo" src="' . ($imageUrl) . '" alt="' . $siteName . '"></a>';
         }
 

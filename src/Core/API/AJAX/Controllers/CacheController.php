@@ -69,14 +69,7 @@ class CacheController extends AbstractController
                 $return = [
                     'success' => true,
                 ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            } catch (InvalidArgumentException $exception) {
+            } catch (\Exception | InvalidArgumentException $exception) {
                 do_action("acpt/error", $exception);
 
                 $return = [

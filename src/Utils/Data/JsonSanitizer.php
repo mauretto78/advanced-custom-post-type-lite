@@ -48,28 +48,32 @@ class JsonSanitizer
     public static function decode(string $json): ?array
     {
         // 1. Try to decode directly
-        $decoded = json_decode($json, true);
-        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+        $decoded = self::decodeArray($json);
+        if ($decoded !== null) {
             return $decoded;
         }
 
         // 2. Try with wp_unslash if available
         if (function_exists('wp_unslash')) {
-            $unslashed = wp_unslash($json);
-            $decoded = json_decode($unslashed, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            $decoded = self::decodeArray(wp_unslash($json));
+            if ($decoded !== null) {
                 return $decoded;
             }
         }
 
         // 3. Fallback: try stripping slashes if wp_unslash is not available or didn't help
-        $unslashed = stripslashes($json);
-        $decoded = json_decode($unslashed, true);
-        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-            return $decoded;
-        }
+        return self::decodeArray(stripslashes($json));
+    }
 
-        return null;
+    /**
+     * @param string $json
+     * @return array<mixed>|null the decoded array, or null when $json isn't a JSON array/object
+     */
+    private static function decodeArray(string $json): ?array
+    {
+        $decoded = json_decode($json, true);
+
+        return json_last_error() === JSON_ERROR_NONE && is_array($decoded) ? $decoded : null;
     }
 
     /**

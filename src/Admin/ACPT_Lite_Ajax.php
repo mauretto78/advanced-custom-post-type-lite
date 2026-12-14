@@ -161,10 +161,6 @@ class ACPT_Lite_Ajax
      */
     protected function prefixAction(string $action, bool $isNoPriv = false): string
     {
-        if ($isNoPriv) {
-            return self::ACTION_PREFIX_NO_PRIV . $action;
-        }
-
-        return self::ACTION_PREFIX . $action;
+        return ($isNoPriv ? self::ACTION_PREFIX_NO_PRIV : self::ACTION_PREFIX) . $action;
     }
 }

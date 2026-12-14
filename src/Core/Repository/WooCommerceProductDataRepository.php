@@ -565,14 +565,24 @@ class WooCommerceProductDataRepository extends AbstractRepository
     }
 
     /**
+     * Deletes the fields and options of the saved product data that are not in $ids.
+     *
+     * An empty $ids means the product data was saved with no fields: only its own
+     * fields and options are deleted, so $productDataId is needed. It used to call
+     * deleteAllFields(), which emptied every product data object on the site.
+     *
      * @param array<mixed> $ids
+     * @param string|null $productDataId
      * @return void
      * @throws \Exception
      */
-    public static function removeFieldsOrphans($ids)
+    public static function removeFieldsOrphans($ids, ?string $productDataId = null)
     {
         if (empty($ids)) {
-            self::deleteAllFields();
+            if ($productDataId !== null) {
+                ACPT_Lite_DB::executeQueryOrThrowException("DELETE f FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_FIELD)."` f WHERE f.product_data_id = %s;", [$productDataId]);
+                ACPT_Lite_DB::executeQueryOrThrowException("DELETE o FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_WOOCOMMERCE_PRODUCT_DATA_OPTION)."` o WHERE o.product_data_id = %s;", [$productDataId]);
+            }
         } else {
             $optionsIds = [];
             $fieldIds = [];

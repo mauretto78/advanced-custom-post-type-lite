@@ -13,7 +13,10 @@
   font-size: variables.$h1-font-size;
 }
 
+// inline-flex: the box is exactly the icon's size. As a block, the inline <svg> sat on the
+// text baseline of a taller line box, so the icon orbited the box's centre instead of spinning.
 .spinning-icon {
+  display: inline-flex;
   animation: spinner .8s linear infinite;
 }
 

@@ -13,16 +13,14 @@ class Translator
      */
     public static function translate(string $name, array $args = []): string
     {
-        if ($name !== __($name, ACPT_LITE_PLUGIN_NAME)) {
-            $translation = __($name, ACPT_LITE_PLUGIN_NAME);
-        } else {
+        $translation = __($name, ACPT_LITE_PLUGIN_NAME);
+
+        if ($translation === $name) {
             $translation = __(ucfirst($name), ACPT_LITE_PLUGIN_NAME);
         }
 
-        if (!empty($args)) {
-            foreach ($args as $key => $arg) {
-                $translation = str_replace("{{".$key."}}", $arg, $translation);
-            }
+        foreach ($args as $key => $arg) {
+            $translation = str_replace("{{".$key."}}", $arg, $translation);
         }
 
         return $translation;

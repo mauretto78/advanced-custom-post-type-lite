@@ -9,7 +9,6 @@ use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\PHP\Cookie;
-use ACPT_Lite\Utils\PHP\Url;
 
 /**
  * *************************************************
@@ -117,12 +116,8 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
         });
 
         $this->adminInit(function () {
-            if (
-                ($this->postId === null && Url::pagenow() === 'post-new.php') ||
-                (isset($_GET['post']) && $_GET['post'] == $this->postId) ||
-                (isset($_GET['id']) && $_GET['id'] == $this->postId)
-            ) {
-                $boxLabel = (!empty($this->groupModel->getLabel())) ? $this->groupModel->getLabel() : $this->groupModel->getName();
+            if (self::isPostEditScreen($this->postId)) {
+                $boxLabel = $this->groupModel->getLabel() ?: $this->groupModel->getName();
                 $randomId = Strings::generateRandomId();
                 $idBox = 'acpt_metabox_'. $randomId;
                 $boxRows = $this->boxRows($this->groupModel->getBoxes(), $this->postId);
@@ -142,7 +137,7 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                             $idBox,
                             $boxLabel,
                             function ($post, $data) use ($boxRows) {
-                                echo $this->cctRecordIdInput();
+                                echo $this->recordIdInput();
                                 ?>
                                 <div class="acpt-admin-vertical-tabs-btn-wrapper with-margins">
                                     <?php echo $this->metaBoxEditLinkButtonOrEmpty($this->groupModel->getBoxById($this->activeTabId($this->postId)) ?? ($this->groupModel->getBoxes()[0] ?? null)); ?>
@@ -211,12 +206,8 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
         });
 
         $this->adminInit(function () {
-            if (
-                ($this->postId === null && Url::pagenow() === 'post-new.php') ||
-                (isset($_GET['post']) && $_GET['post'] == $this->postId) ||
-                (isset($_GET['id']) && $_GET['id'] == $this->postId)
-            ) {
-                $boxLabel = (!empty($this->groupModel->getLabel())) ? $this->groupModel->getLabel() : $this->groupModel->getName();
+            if (self::isPostEditScreen($this->postId)) {
+                $boxLabel = $this->groupModel->getLabel() ?: $this->groupModel->getName();
                 $randomId = Strings::generateRandomId();
                 $idBox = 'acpt_metabox_'. $randomId;
                 $boxRows = $this->boxRows($this->groupModel->getBoxes(), $this->postId);
@@ -236,7 +227,7 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                             $idBox,
                             $boxLabel,
                             function ($post, $data) use ($boxRows) {
-                                echo $this->cctRecordIdInput();
+                                echo $this->recordIdInput();
                                 ?>
                                 <div class="acpt-admin-horizontal-tabs-wrapper" style="margin: 24px;" id="<?php echo $this->groupModel->getId(); ?>">
                                     <div class="acpt-admin-horizontal-tabs-btn-wrapper">
@@ -377,14 +368,12 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
 
     /**
      * The id of the CCT record linked to the post.
-     * Without it the save creates a new record on every update, and the post
-     * keeps showing the first one: the data looks never saved (#1416).
      * The standard view prints it in CustomPostTypeMetaBoxGenerator.
      *
      * @return string
      */
-    private function cctRecordIdInput(): string
+    private function recordIdInput(): string
     {
-        return '';
+        return empty($this->postId) ? '' : self::cctRecordIdInput($this->groupModel, ['postId' => $this->postId]);
     }
 }

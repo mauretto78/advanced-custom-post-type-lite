@@ -7768,3 +7768,6 @@ msgstr ""
 #, fuzzy
 #~ msgid "Search an icon"
 #~ msgstr "Wyszukiwanie ikony"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

@@ -77,9 +77,10 @@ class SaveMetaFieldValueCommand extends AbstractMetaFieldValueCommand implements
     public function execute(): bool
     {
         $metaFieldModelType = $this->fieldModel->getType();
-        $savedFieldValue = $this->get($this->fieldModel->getDbName());
-        $savedFieldType = $this->get($this->fieldModel->getDbName().'_type');
-        $savedFieldId = $this->get($this->fieldModel->getDbName().'_id');
+        $dbName = $this->fieldModel->getDbName();
+        $savedFieldValue = $this->get($dbName);
+        $savedFieldType = $this->get($dbName.'_type');
+        $savedFieldId = $this->get($dbName.'_id');
         $value = self::objectsToIds($this->args['value'] ?? null);
 
         // check is value is changed, if not, do nothing and return true
@@ -89,45 +90,41 @@ class SaveMetaFieldValueCommand extends AbstractMetaFieldValueCommand implements
 
         // save _type
         if ($metaFieldModelType != $savedFieldType) {
-            if (!$this->set($this->fieldModel->getDbName().'_type', $metaFieldModelType)) {
+            if (!$this->set($dbName.'_type', $metaFieldModelType)) {
                 return false;
             }
         }
 
         // save _id
         if ($savedFieldId != $this->fieldModel->getId()) {
-            if (!$this->set($this->fieldModel->getDbName().'_id', $this->fieldModel->getId())) {
+            if (!$this->set($dbName.'_id', $this->fieldModel->getId())) {
                 return false;
             }
         }
 
+        // from here on, an unchanged value has already returned above
         switch ($metaFieldModelType) {
-
             case MetaFieldModel::SELECT_TYPE:
 
-                if (in_array($value, $this->fieldModel->getOptionValues())) {
-                    $savedFieldValue = $this->get($this->fieldModel->getDbName());
-                    if (!self::sameValue($savedFieldValue, $value)) {
-                        if (!$this->set($this->fieldModel->getDbName(), Sanitizer::sanitizeRawData($metaFieldModelType, $value))) {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                }
-
-                return false;
+                return in_array($value, $this->fieldModel->getOptionValues()) && $this->saveValue($value);
 
                 // Default behaviour
             default:
-                $savedFieldValue = $this->get($this->fieldModel->getDbName());
-                if (!self::sameValue($savedFieldValue, $value)) {
-                    if (!$this->set($this->fieldModel->getDbName(), Sanitizer::sanitizeRawData($metaFieldModelType, $value))) {
-                        return false;
-                    }
-                }
+                return $this->saveValue($value);
         }
 
         return true;
     }
+
+    /**
+     * Saves the field's value, sanitized as the field type.
+     *
+     * @param mixed $value
+     * @return bool
+     */
+    private function saveValue($value): bool
+    {
+        return $this->set($this->fieldModel->getDbName(), Sanitizer::sanitizeRawData($this->fieldModel->getType(), $value));
+    }
+
 }

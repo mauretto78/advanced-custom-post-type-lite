@@ -7,7 +7,7 @@ namespace ACPT_Lite\Utils\PHP;
  *
  * All CCT (and new meta) values are stored in ISO formats:
  *   DATE       → Y-m-d
- *   DATE_TIME  → Y-m-d H:i:s
+ *   DATE_TIME  → Y-m-d\TH:i:s (MySQL DATETIME reads come back as Y-m-d H:i:s)
  *   TIME       → H:i:s
  *
  * The display format (chosen by the user in advancedOptions) is only used
@@ -62,7 +62,7 @@ class DateNormalizer
      */
     public static function toDate(string $value, ?string $knownFormat = null): ?string
     {
-        $dt = self::parseDate($value, $knownFormat);
+        $dt = self::parse($value, $knownFormat, self::DATE_FORMATS);
         return $dt !== null ? $dt->format('Y-m-d') : null;
     }
 
@@ -78,30 +78,9 @@ class DateNormalizer
      */
     public static function toDateTime(string $value, ?string $knownFormat = null): ?string
     {
-        if ($knownFormat !== null) {
-            $dt = \DateTime::createFromFormat(self::resetUnparsed($knownFormat), $value) ?: null;
-            return $dt !== null ? $dt->format('Y-m-d\TH:i:s') : null;
-        }
+        $dt = self::parse($value, $knownFormat, self::dateTimeFormats());
 
-        // Fast path: ISO 8601 / RFC 3339 inputs (from JS date pickers or API clients)
-        foreach (['Y-m-d\TH:i:sP', 'Y-m-d\TH:i:sO', 'Y-m-d\TH:i:s'] as $fmt) {
-            $dt = \DateTime::createFromFormat($fmt, $value) ?: null;
-            if ($dt !== null) {
-                return $dt->format('Y-m-d\TH:i:s');
-            }
-        }
-
-        // Try all combinations of date + time formats
-        foreach (self::DATE_FORMATS as $dateFmt) {
-            foreach (self::TIME_FORMATS as $timeFmt) {
-                $dt = \DateTime::createFromFormat("{$dateFmt} {$timeFmt}", $value) ?: null;
-                if ($dt !== null) {
-                    return $dt->format('Y-m-d\TH:i:s');
-                }
-            }
-        }
-
-        return null;
+        return $dt !== null ? $dt->format('Y-m-d\TH:i:s') : null;
     }
 
     /**
@@ -109,19 +88,9 @@ class DateNormalizer
      */
     public static function toTime(string $value, ?string $knownFormat = null): ?string
     {
-        if ($knownFormat !== null) {
-            $dt = \DateTime::createFromFormat(self::resetUnparsed($knownFormat), $value) ?: null;
-            return $dt !== null ? $dt->format('H:i:s') : null;
-        }
+        $dt = self::parse($value, $knownFormat, self::TIME_FORMATS);
 
-        foreach (self::TIME_FORMATS as $fmt) {
-            $dt = \DateTime::createFromFormat($fmt, $value) ?: null;
-            if ($dt !== null) {
-                return $dt->format('H:i:s');
-            }
-        }
-
-        return null;
+        return $dt !== null ? $dt->format('H:i:s') : null;
     }
 
     /**
@@ -295,13 +264,19 @@ class DateNormalizer
         return ($format !== '' && $format[0] === '!') ? $format : '!' . $format;
     }
 
-    private static function parseDate(string $value, ?string $knownFormat): ?\DateTime
+    /**
+     * Parses $value with the known format (its unparsed parts reset), or with the
+     * first of $formats that matches.
+     *
+     * @param string[] $formats
+     */
+    private static function parse(string $value, ?string $knownFormat, array $formats): ?\DateTime
     {
         if ($knownFormat !== null) {
             return \DateTime::createFromFormat(self::resetUnparsed($knownFormat), $value) ?: null;
         }
 
-        foreach (self::DATE_FORMATS as $fmt) {
+        foreach ($formats as $fmt) {
             $dt = \DateTime::createFromFormat($fmt, $value) ?: null;
             if ($dt !== null) {
                 return $dt;
@@ -309,5 +284,24 @@ class DateNormalizer
         }
 
         return null;
+    }
+
+    /**
+     * The ISO 8601 / RFC 3339 inputs first (from JS date pickers or API clients),
+     * then every date + time combination.
+     *
+     * @return string[]
+     */
+    private static function dateTimeFormats(): array
+    {
+        $formats = ['Y-m-d\TH:i:sP', 'Y-m-d\TH:i:sO', 'Y-m-d\TH:i:s'];
+
+        foreach (self::DATE_FORMATS as $dateFmt) {
+            foreach (self::TIME_FORMATS as $timeFmt) {
+                $formats[] = "{$dateFmt} {$timeFmt}";
+            }
+        }
+
+        return $formats;
     }
 }

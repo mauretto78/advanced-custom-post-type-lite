@@ -34,9 +34,7 @@ class Roles
                 break;
 
             case "names":
-                foreach ($roleNames as $value => $label) {
-                    $roles[] = $value;
-                }
+                $roles = array_keys($roleNames);
                 break;
 
             case "objects":

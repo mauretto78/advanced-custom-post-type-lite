@@ -769,6 +769,24 @@ export const getUniqueFieldName = (baseName, existingFields = []) => {
     return `${baseName}_${n}`;
 };
 
+export const NEW_FIELD_NAME = 'meta_box_field';
+export const NEW_BOX_NAME = 'meta_box_title';
+
+/**
+ * Whether an unsaved field/box still has the name createField()/createBox() gave it
+ * (getUniqueFieldName() may have added a `_N` suffix). Auto slug starts ON for it: the
+ * default name never equals its label's slug ("meta box field" slugifies to
+ * "meta-box-field"), so the name/label comparison alone left it OFF (#1492).
+ * Saved elements are never "untouched": turning auto slug on would rename their meta key.
+ *
+ * @param {object} element
+ * @param {string} defaultName NEW_FIELD_NAME or NEW_BOX_NAME
+ * @return {boolean}
+ */
+export const hasUntouchedNewName = (element, defaultName) => (
+    element?.isSaved === false && new RegExp(`^${defaultName}(_\\d+)?$`).test(element?.name ?? '')
+);
+
 /**
  * @param parentFieldId
  * @param parentBlockId
@@ -777,7 +795,7 @@ export const getUniqueFieldName = (baseName, existingFields = []) => {
 export const createField = (type, boxId, parentFieldId = null, parentBlockId = null) => ({
     id:                   uuidv4(),
     boxId,
-    name:                 'meta_box_field',
+    name:                 NEW_FIELD_NAME,
     label:                'meta box field',
     type:                 type ?? fieldTypes.TEXT,
     defaultValue:         "",
@@ -810,7 +828,7 @@ export const createField = (type, boxId, parentFieldId = null, parentBlockId = n
  */
 export const createBox = (existingBoxesCount = 0) => ({
     id:      uuidv4(),
-    name:    "meta_box_title",
+    name:    NEW_BOX_NAME,
     UIName:  "meta box title",
     label:   "meta box title",
     fields:  [],

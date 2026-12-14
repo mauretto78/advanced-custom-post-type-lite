@@ -28,7 +28,7 @@ trait BelongsToTrait
 
         try {
             /** @var BelongModel[] $belongs */
-            $belongs = static::getBelongs();
+            $belongs = $this->getBelongs();
 
             if (empty($belongs)) {
                 return false;
@@ -75,25 +75,13 @@ trait BelongsToTrait
                             }
 
                             // IN
-                            if ($belongModel->getOperator() === Operator::IN) {
-                                if (is_string($find) && is_string($belongModel->getFind())) {
-                                    $check = Strings::matches($find, $belongModel->getFind());
-
-                                    if (Arrays::count($check) > 0) {
-                                        $matches++;
-                                    }
-                                }
+                            if ($belongModel->getOperator() === Operator::IN && $this->findIsIn($find, $belongModel)) {
+                                $matches++;
                             }
 
                             // NOT IN
-                            if ($belongModel->getOperator() === Operator::NOT_IN) {
-                                if (is_string($find) && is_string($belongModel->getFind())) {
-                                    $check = Strings::matches($find, $belongModel->getFind());
-
-                                    if (empty($check)) {
-                                        $matches++;
-                                    }
-                                }
+                            if ($belongModel->getOperator() === Operator::NOT_IN && $this->findIsNotIn($find, $belongModel)) {
+                                $matches++;
                             }
 
                             break;
@@ -108,24 +96,16 @@ trait BelongsToTrait
 
                         case Operator::IN:
 
-                            if (is_string($find) && is_string($belongModel->getFind())) {
-                                $check = Strings::matches($find, $belongModel->getFind());
-
-                                if (Arrays::count($check) > 0) {
-                                    $matches++;
-                                }
+                            if ($this->findIsIn($find, $belongModel)) {
+                                $matches++;
                             }
 
                             break;
 
                         case Operator::NOT_IN:
 
-                            if (is_string($find) && is_string($belongModel->getFind())) {
-                                $check = Strings::matches($find, $belongModel->getFind());
-
-                                if (empty($check)) {
-                                    $matches++;
-                                }
+                            if ($this->findIsNotIn($find, $belongModel)) {
+                                $matches++;
                             }
 
                             break;
@@ -138,22 +118,36 @@ trait BelongsToTrait
     }
 
     /**
+     * @param string|null $find
+     * @param BelongModel $belongModel
+     *
+     * @return bool True if one of the comma separated values of $find is in the rule's list
+     */
+    private function findIsIn(?string $find, BelongModel $belongModel): bool
+    {
+        return is_string($find) && is_string($belongModel->getFind()) && Arrays::count(Strings::matches($find, $belongModel->getFind())) > 0;
+    }
+
+    /**
+     * @param string|null $find
+     * @param BelongModel $belongModel
+     *
+     * @return bool True if none of the comma separated values of $find is in the rule's list
+     */
+    private function findIsNotIn(?string $find, BelongModel $belongModel): bool
+    {
+        return is_string($find) && is_string($belongModel->getFind()) && empty(Strings::matches($find, $belongModel->getFind()));
+    }
+
+    /**
      * @return bool
      */
     public function belongsToTaxonomy()
     {
-        $belongs = [
+        return $this->belongsToAny([
             MetaTypes::TAXONOMY,
             BelongsTo::TERM_ID,
-        ];
-
-        foreach ($belongs as $belong) {
-            if ($this->belongsTo($belong)) {
-                return true;
-            }
-        }
-
-        return false;
+        ]);
     }
 
     /**
@@ -161,15 +155,23 @@ trait BelongsToTrait
      */
     public function belongsToPostType()
     {
-        $belongs = [
+        return $this->belongsToAny([
             MetaTypes::CUSTOM_POST_TYPE,
             BelongsTo::PARENT_POST_ID,
             BelongsTo::POST_ID,
             BelongsTo::POST_CAT,
             BelongsTo::POST_TAX,
             BelongsTo::POST_TEMPLATE,
-        ];
+        ]);
+    }
 
+    /**
+     * @param string[] $belongs
+     *
+     * @return bool
+     */
+    private function belongsToAny(array $belongs): bool
+    {
         foreach ($belongs as $belong) {
             if ($this->belongsTo($belong)) {
                 return true;

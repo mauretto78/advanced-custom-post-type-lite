@@ -66,9 +66,6 @@ class MetaBoxModel extends AbstractModel implements \JsonSerializable
         $this->name = $name;
         $this->label = $label;
         $this->sort = $sort;
-        $this->fields = [];
-        $this->settings = [];
-        $this->visibilityConditions = [];
     }
 
     /**
@@ -279,9 +276,6 @@ class MetaBoxModel extends AbstractModel implements \JsonSerializable
     }
 
     /**
-     * @param $settings
-     */
-    /**
      * @param array<string, mixed> $settings
      * @return void
      */
@@ -313,8 +307,10 @@ class MetaBoxModel extends AbstractModel implements \JsonSerializable
      */
     public function getContext(): string
     {
-        if ($this->getSetting("context")) {
-            return $this->getSetting("context");
+        $context = $this->getSetting("context");
+
+        if ($context) {
+            return $context;
         }
 
         return $this->getGroup()->getContext() ?: 'advanced';
@@ -325,8 +321,10 @@ class MetaBoxModel extends AbstractModel implements \JsonSerializable
      */
     public function getPriority(): string
     {
-        if ($this->getSetting("priority")) {
-            return $this->getSetting("priority");
+        $priority = $this->getSetting("priority");
+
+        if ($priority) {
+            return $priority;
         }
 
         return $this->getGroup()->getPriority() ?: 'default';

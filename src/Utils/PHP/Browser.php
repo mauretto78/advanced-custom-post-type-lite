@@ -45,10 +45,7 @@ class Browser
         } elseif (preg_match('/Opera|OPR/i', $u_agent)) {
             $bname = 'Opera';
             $ub    = "Opera";
-        } elseif (preg_match('/Safari/i', $u_agent)) {
-            $bname = 'Apple Safari';
-            $ub    = "Safari";
-        } elseif (preg_match('/AppleWebKit/i', $u_agent)) {
+        } elseif (preg_match('/Safari|AppleWebKit/i', $u_agent)) {
             $bname = 'Apple Safari';
             $ub    = "Safari";
         } elseif (preg_match('/Netscape/i', $u_agent)) {

@@ -33,21 +33,20 @@ class Files
      */
     public static function downloadFromUrl(string $url, ?string $originalFileName = null, ?int $parentPostId = null)
     {
-        $fileName = basename($url);
-        $wpUploadPath = wp_upload_dir()['path'];
-        $filePath = $wpUploadPath . '/' . $fileName;
-
-        if (file_put_contents($filePath, file_get_contents($url))) {
-            $file = self::uploadFile($filePath, $originalFileName, $parentPostId);
-
-            @unlink($filePath);
-
-            return $file;
+        if (!function_exists('wp_tempnam')) {
+            require_once(ABSPATH . 'wp-admin/includes/file.php');
         }
+
+        // download to a temporary file: a file of the uploads folder with the same name
+        // would be overwritten, then deleted
+        $fileName = basename($url);
+        $filePath = wp_tempnam($fileName);
+
+        $file = file_put_contents($filePath, file_get_contents($url)) ? self::uploadFile($filePath, $originalFileName ?? $fileName, $parentPostId) : false;
 
         @unlink($filePath);
 
-        return false;
+        return $file;
     }
 
     /**
@@ -92,7 +91,7 @@ class Files
         }
 
         $pathInfo    = pathinfo($path);
-        $filename    = ($originalFileName !== null) ? $originalFileName : $pathInfo['basename'];
+        $filename    = $originalFileName ?? $pathInfo['basename'];
         $fileType    = wp_check_filetype($filename, null);
         $fileContent = file_get_contents($path);
 

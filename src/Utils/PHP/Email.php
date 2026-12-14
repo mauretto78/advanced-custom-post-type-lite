@@ -11,10 +11,6 @@ class Email
      */
     public static function sanitize($email)
     {
-        if ($email === null) {
-            return null;
-        }
-
         if (!is_string($email)) {
             return null;
         }

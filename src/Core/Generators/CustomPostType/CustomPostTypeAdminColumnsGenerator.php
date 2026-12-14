@@ -5,6 +5,7 @@ namespace ACPT_Lite\Core\Generators\CustomPostType;
 use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\CQRS\Command\SaveMetaFieldValueCommand;
 use ACPT_Lite\Core\Generators\AbstractGenerator;
+use ACPT_Lite\Core\Helper\Fields;
 use ACPT_Lite\Core\Helper\Id;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\CustomPostType\CustomPostTypeModel;
@@ -105,16 +106,8 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
         // add columns to show
         add_filter($manageEditAction, function ($columns) use ($metaGroups, $tableGroups) {
             // meta fields
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if ($metaBoxFieldModel->isShowInArchive()) {
-                            $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $value = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
-                            $columns[$key] = $value;
-                        }
-                    }
-                }
+            foreach (Fields::archiveFields($metaGroups) as [$key, $metaBoxModel, $metaBoxFieldModel]) {
+                $columns[$key] = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
             }
 
             return $columns;
@@ -124,19 +117,12 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
         add_action($customColumnsAction, function ($name) use ($metaGroups, $tableGroups) {
             global $post;
 
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if ($metaBoxFieldModel->isShowInArchive()) {
-                            $boxName = Strings::toDBFormat($metaBoxModel->getName());
-                            $fieldName  = Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $key = $boxName.'_'.$fieldName;
+            foreach (Fields::archiveFields($metaGroups) as [$key, $metaBoxModel, $metaBoxFieldModel]) {
+                if ($key === $name) {
+                    $boxName = Strings::toDBFormat($metaBoxModel->getName());
+                    $fieldName = Strings::toDBFormat($metaBoxFieldModel->getName());
 
-                            if ($key === $name) {
-                                echo do_shortcode('[acpt admin_view="true" preview="true" pid="'.$post->ID.'" box="'.Strings::esc_attr($boxName).'" field="'.Strings::esc_attr($fieldName).'"]');
-                            }
-                        }
-                    }
+                    echo do_shortcode('[acpt admin_view="true" preview="true" pid="'.$post->ID.'" box="'.Strings::esc_attr($boxName).'" field="'.Strings::esc_attr($fieldName).'"]');
                 }
             }
 
@@ -144,19 +130,8 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
 
         // add sortable columns
         add_filter($manageEditSortAction, function ($columns) use ($metaGroups) {
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if (
-                            $metaBoxFieldModel->isShowInArchive() &&
-                            $metaBoxFieldModel->isFilterable() &&
-                            $metaBoxFieldModel->isFilterableInAdmin()
-                        ) {
-                            $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $columns[$key] = $key;
-                        }
-                    }
-                }
+            foreach (Fields::archiveFields($metaGroups, true) as [$key]) {
+                $columns[$key] = $key;
             }
 
             return $columns;
@@ -217,44 +192,32 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
                 // sorting and filtering posts by meta fields in backend
                 $metaQuery = [];
 
-                foreach ($metaGroups as $metaGroup) {
-                    foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                        foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                            if (
-                                $metaBoxFieldModel->isShowInArchive() &&
-                                $metaBoxFieldModel->isFilterable() &&
-                                $metaBoxFieldModel->isFilterableInAdmin()
-                            ) {
-                                $metaKey = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
+                foreach (Fields::archiveFields($metaGroups, true) as [$metaKey, $metaBoxModel, $metaBoxFieldModel]) {
+                    // 1. filter
+                    // regular fields
+                    if (!empty($_GET[$metaKey])) {
+                        $metaQuery[] = [
+                            'key' => $metaKey,
+                            'value' => esc_html($_GET[$metaKey])
+                        ];
+                    }
 
-                                // 1. filter
-                                // regular fields
-                                if (isset($_GET[$metaKey]) && !empty($_GET[$metaKey])) {
-                                    $metaQuery[] = [
-                                        'key' => $metaKey,
-                                        'value' => esc_html($_GET[$metaKey])
-                                    ];
-                                }
+                    // 2. order
+                    $orderBy = $query->get('orderby');
+                    $order = $query->get('order') ?? 'asc';
 
-                                // 2. order
-                                $orderBy = $query->get('orderby');
-                                $order = $query->get('order') ?? 'asc';
-
-                                if ($orderBy === $metaKey) {
-                                    $metaQuery['relation'] = 'OR';
-                                    $metaQuery[$metaKey.'_clause'] = [
-                                        'key'     => $metaKey,
-                                        'compare' => 'EXISTS',
-                                    ];
-                                    $metaQuery[] = [
-                                        'key'     => $metaKey,
-                                        'compare' => 'NOT EXISTS',
-                                    ];
-                                    $query->set('orderby', [$metaKey.'_clause' => $order]);
-                                    $query->set('order', $order);
-                                }
-                            }
-                        }
+                    if ($orderBy === $metaKey) {
+                        $metaQuery['relation'] = 'OR';
+                        $metaQuery[$metaKey.'_clause'] = [
+                            'key'     => $metaKey,
+                            'compare' => 'EXISTS',
+                        ];
+                        $metaQuery[] = [
+                            'key'     => $metaKey,
+                            'compare' => 'NOT EXISTS',
+                        ];
+                        $query->set('orderby', [$metaKey.'_clause' => $order]);
+                        $query->set('order', $order);
                     }
                 }
 
@@ -321,10 +284,7 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
 
                     if (!$taxonomy->isNative() && $display) {
                         $metaKey = $taxonomy->getSlug();
-                        $selected = '';
-                        if (isset($_REQUEST[$metaKey])) {
-                            $selected = $_REQUEST[$metaKey];
-                        }
+                        $selected = $_REQUEST[$metaKey] ?? '';
 
                         echo '<select id="'.esc_attr($metaKey).'" name="'.esc_attr($metaKey).'">';
                         echo '<option value="0">' . esc_html(Translator::translate('Select') . ' ' . $taxonomy->getSingular()) .'</option>';
@@ -346,55 +306,40 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
                 }
             }
 
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if (
-                            $metaBoxFieldModel->isShowInArchive() &&
-                            $metaBoxFieldModel->isFilterable() &&
-                            $metaBoxFieldModel->isFilterableInAdmin()
-                        ) {
-                            //get unique values of the meta field to filer by.
-                            $metaKey = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $metaLabel = $metaBoxFieldModel->getLabelOrName();
+            foreach (Fields::archiveFields($metaGroups, true) as [$metaKey, $metaBoxModel, $metaBoxFieldModel]) {
+                //get unique values of the meta field to filer by.
+                $metaLabel = $metaBoxFieldModel->getLabelOrName();
+                $selected = $_REQUEST[$metaKey] ?? '';
 
-                            $selected = '';
-                            if (isset($_REQUEST[$metaKey])) {
-                                $selected = $_REQUEST[$metaKey];
-                            }
+                global $wpdb;
 
-                            global $wpdb;
+                $results = $wpdb->get_results(
+                    $wpdb->prepare(
+                        "
+                        SELECT DISTINCT pm.meta_value, pm.meta_id FROM {$wpdb->postmeta} pm
+                        LEFT JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+                        WHERE pm.meta_key = '%s' 
+                        AND p.post_status IN ('publish', 'draft')
+                        ORDER BY pm.meta_value",
+                        $metaKey
+                    )
+                );
 
-                            $results = $wpdb->get_results(
-                                $wpdb->prepare(
-                                    "
-                                    SELECT DISTINCT pm.meta_value, pm.meta_id FROM {$wpdb->postmeta} pm
-                                    LEFT JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-                                    WHERE pm.meta_key = '%s' 
-                                    AND p.post_status IN ('publish', 'draft')
-                                    ORDER BY pm.meta_value",
-                                    $metaKey
-                                )
-                            );
+                echo '<select id="'.esc_attr($metaKey).'" name="'.esc_attr($metaKey).'">';
+                echo '<option value="">' . esc_html(Translator::translate('Select') . ' ' . $metaLabel) .'</option>';
 
-                            echo '<select id="'.esc_attr($metaKey).'" name="'.esc_attr($metaKey).'">';
-                            echo '<option value="">' . esc_html(Translator::translate('Select') . ' ' . $metaLabel) .'</option>';
+                $unique = [];
 
-                            $unique = [];
-
-                            foreach ($results as $result) {
-                                if (!in_array($result->meta_value, $unique) && !empty($result->meta_value)) {
-                                    $isSelected = ($result->meta_value == $selected) ? ' selected="selected"' : '';
-                                    $unique[] = $result->meta_value;
-                                    $label = $result->meta_value;
-                                    echo '<option value="'.esc_attr($result->meta_value).'"'.$isSelected.'>' . esc_html($label) . '</option>';
-                                }
-                            }
-
-                            echo '</select>';
-                        }
+                foreach ($results as $result) {
+                    if (!in_array($result->meta_value, $unique) && !empty($result->meta_value)) {
+                        $isSelected = ($result->meta_value == $selected) ? ' selected="selected"' : '';
+                        $unique[] = $result->meta_value;
+                        $label = $result->meta_value;
+                        echo '<option value="'.esc_attr($result->meta_value).'"'.$isSelected.'>' . esc_html($label) . '</option>';
                     }
                 }
+
+                echo '</select>';
             }
         });
 
@@ -428,30 +373,18 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
      */
     private static function generateQuickEditFields(array $metaGroups, string $columnName, ?int $postId = null, array &$quickEditTags = []): void
     {
-        foreach ($metaGroups as $metaGroup) {
-            foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                    if (
-                        $metaBoxFieldModel->isForQuickEdit() &&
-                        $metaBoxFieldModel->canBeQuickEdited()
-                    ) {
-                        $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                        $key = esc_html($key);
-                        $label = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
-                        $value = "";
+        foreach (Fields::quickEditFields($metaGroups) as [$key, $label, $metaBoxFieldModel]) {
+            $value = "";
 
-                        if (!empty($postId)) {
-                            $value = Meta::fetch($postId, MetaTypes::CUSTOM_POST_TYPE, $key, true);
-                        }
+            if (!empty($postId)) {
+                $value = Meta::fetch($postId, MetaTypes::CUSTOM_POST_TYPE, $key, true);
+            }
 
-                        // check if field is already rendered
-                        if (!in_array($key, $quickEditTags)) {
-                            Nonce::field();
-                            echo self::generateQuickEditField($key, $label, $value, $metaBoxFieldModel);
-                            $quickEditTags[] = $key;
-                        }
-                    }
-                }
+            // check if field is already rendered
+            if (!in_array($key, $quickEditTags)) {
+                Nonce::field();
+                echo self::generateQuickEditField($key, $label, $value, $metaBoxFieldModel);
+                $quickEditTags[] = $key;
             }
         }
     }
@@ -466,13 +399,13 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
      */
     private static function displayTaxonomy(CustomPostTypeModel $postTypeModel, TaxonomyModel $taxonomy): bool
     {
-        return ($postTypeModel->isWooCommerce() && $taxonomy->isWooCommerceNative()) ? false : true;
+        return !($postTypeModel->isWooCommerce() && $taxonomy->isWooCommerceNative());
     }
 
     /**
      * Adjusts the sorting of query results based on user-defined preferences or default settings
-     * of the custom post type. Skips modification if the post type is native or the 'orderby'
-     * parameter is provided in the request.
+     * of the custom post type. Skips modification if the 'orderby' parameter is provided in the
+     * request. The caller skips native post types.
      *
      * @param CustomPostTypeModel $postTypeModel The custom post type model providing sorting settings.
      * @param \WP_Query $query The query object to modify with sorting preferences.
@@ -481,22 +414,17 @@ class CustomPostTypeAdminColumnsGenerator extends AbstractGenerator
      */
     private static function applySortingBasedOnUserPreferences(CustomPostTypeModel $postTypeModel, \WP_Query $query): void
     {
-        if ($postTypeModel->isNative()) {
-            return;
-        }
-
         if (!empty($_GET['orderby'])) {
             return;
         }
 
-        if (empty($postTypeModel->getSettings()['sorting'])) {
+        $sorting = $postTypeModel->getSettings()['sorting'] ?? null;
+
+        if (empty($sorting)) {
             return;
         }
 
-        $orderBy = $postTypeModel->getSettings()['sorting']['orderBy'] ?? "date";
-        $direction = $postTypeModel->getSettings()['sorting']['direction'] ?? "DESC";
-
-        $query->set('orderby', $orderBy);
-        $query->set('order', $direction);
+        $query->set('orderby', $sorting['orderBy'] ?? "date");
+        $query->set('order', $sorting['direction'] ?? "DESC");
     }
 }

@@ -34,8 +34,9 @@ class SaveSettingsCommand implements CommandInterface
         $deleteUnusedTables = false;
 
         foreach ($this->settings as $key => $value) {
-            $id = (SettingsRepository::getSingle($key) !== null) ? SettingsRepository::getSingle($key)->getId() : Uuid::v4();
-            $value = (is_array($value)) ? json_encode($value) : $value;
+            $saved = SettingsRepository::getSingle($key);
+            $id = ($saved !== null) ? $saved->getId() : Uuid::v4();
+            $value = is_array($value) ? json_encode($value) : $value;
 
             $model = SettingsModel::hydrateFromArray([
                 'id' => $id,
@@ -53,10 +54,16 @@ class SaveSettingsCommand implements CommandInterface
         if ($deleteUnusedTables) {
             $this->removeOrCreateFeatureTables($this->settings);
         } else {
-            ACPT_Lite_DB::removeOrCreateFeatureTables(SettingsModel::ENABLE_META);
-            ACPT_Lite_DB::removeOrCreateFeatureTables(SettingsModel::ENABLE_CPT);
-            ACPT_Lite_DB::removeOrCreateFeatureTables(SettingsModel::ENABLE_TAX);
-            ACPT_Lite_DB::removeOrCreateFeatureTables("woocommerce");
+            $features = [
+                SettingsModel::ENABLE_META,
+                SettingsModel::ENABLE_CPT,
+                SettingsModel::ENABLE_TAX,
+                "woocommerce",
+            ];
+
+            foreach ($features as $feature) {
+                ACPT_Lite_DB::removeOrCreateFeatureTables($feature);
+            }
         }
     }
 

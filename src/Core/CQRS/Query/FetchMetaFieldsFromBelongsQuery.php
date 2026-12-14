@@ -8,11 +8,17 @@ use ACPT_Lite\Core\Repository\MetaRepository;
 class FetchMetaFieldsFromBelongsQuery implements QueryInterface
 {
     /**
+     * The WordPress fields listed before the meta fields
+     */
+    private const BASE_FIELDS = [
+        MetaTypes::CUSTOM_POST_TYPE => ['ID', 'date', 'title'],
+        MetaTypes::TAXONOMY => ['ID', 'name', 'slug'],
+    ];
+
+    /**
      * @var string
      */
     private string $belongsTo;
-
-
 
     /**
      * @param string $belongsTo
@@ -35,44 +41,19 @@ class FetchMetaFieldsFromBelongsQuery implements QueryInterface
             ]
         ];
 
-        switch ($this->belongsTo) {
-            case MetaTypes::CUSTOM_POST_TYPE:
-                $data[] = ['name' => 'ID', 'id' => 'ID'];
-                $data[] = ['name' => 'date', 'id' => 'date'];
-                $data[] = ['name' => 'title', 'id' => 'title'];
+        if (!isset(self::BASE_FIELDS[$this->belongsTo])) {
+            return $data;
+        }
 
-                // fetch cpt meta fields
-                $metaFields = MetaRepository::getMetaFields([
-                    'lazy' => true,
-                ]);
+        foreach (self::BASE_FIELDS[$this->belongsTo] as $field) {
+            $data[] = ['name' => $field, 'id' => $field];
+        }
 
-                foreach ($metaFields as $metaField) {
-                    $data[]  = [
-                        'id' => $metaField->getId(),
-                        'name' => '['.$metaField->getBox()->getGroup()->getUIName().']' . $metaField->getUiName(),
-                    ];
-                }
-
-                break;
-
-            case MetaTypes::TAXONOMY:
-                $data[] = ['name' => 'ID', 'id' => 'ID'];
-                $data[] = ['name' => 'name', 'id' => 'name'];
-                $data[] = ['name' => 'slug', 'id' => 'slug'];
-
-                // fetch tax meta fields
-                $metaFields = MetaRepository::getMetaFields([
-                    'lazy' => true,
-                ]);
-
-                foreach ($metaFields as $metaField) {
-                    $data[]  = [
-                        'id' => $metaField->getId(),
-                        'name' => '['.$metaField->getBox()->getGroup()->getUIName().']' . $metaField->getUiName(),
-                    ];
-                }
-
-                break;
+        foreach (MetaRepository::getMetaFields(['lazy' => true]) as $metaField) {
+            $data[]  = [
+                'id' => $metaField->getId(),
+                'name' => '['.$metaField->getBox()->getGroup()->getUIName().']' . $metaField->getUiName(),
+            ];
         }
 
         return $data;
