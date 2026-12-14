@@ -44,13 +44,7 @@ class Objects
                 $depth++;
                 $destination->$name = self::cast(new $destination(), $value, $depth);
             } elseif (is_array($value) && ($depth <= $maxDepth)) {
-                if (Arrays::arrayIsList($value)) {
-                    $arrayOfValues = $value;
-                } else {
-                    $arrayOfValues = Arrays::toObject($value);
-                }
-
-                $destination->$name = $arrayOfValues;
+                $destination->$name = Arrays::arrayIsList($value) ? $value : Arrays::toObject($value);
             } else {
                 if (is_string($value) && Strings::isJson($value)) {
                     $value = json_decode($value);

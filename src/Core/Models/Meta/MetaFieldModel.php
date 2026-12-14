@@ -220,13 +220,6 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
         $this->defaultValue         = $defaultValue;
         $this->description          = $description;
         $this->label                = $label;
-        $this->advancedOptions      = [];
-        $this->options              = [];
-        $this->relations            = [];
-        $this->visibilityConditions = [];
-        $this->validationRules      = [];
-        $this->children             = [];
-        $this->blocks               = [];
     }
 
     /**
@@ -277,9 +270,6 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
         return $this->getName();
     }
 
-    /**
-     * @return string
-     */
     /**
      * @return string
      */
@@ -567,10 +557,6 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
      */
     public function getOptionLabel(string $value): ?string
     {
-        if (empty($this->getOptions())) {
-            return null;
-        }
-
         foreach ($this->getOptions() as $option) {
             if ($option->getValue() === $value) {
                 return Translator::translateString($option->getLabel());
@@ -816,7 +802,7 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
      */
     public function getForgedBy(): ?MetaFieldModel
     {
-        return $this->forgedBy ?? null;
+        return $this->forgedBy;
     }
 
     /**
@@ -971,6 +957,9 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
     #[\ReturnTypeWillChange]
     public function jsonSerialize()
     {
+        $parentBlock = $this->getParentBlock();
+        $parentField = $this->getParentField();
+
         return [
             'id' => $this->id,
             'boxId' => $this->getBox()->getId(),
@@ -997,14 +986,14 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
             'relations' => $this->relations,
             'blocks' => $this->blocks,
             'blockId' => $this->getBlockId(),
-            'blockName' => ($this->getParentBlock() !== null ? $this->getParentBlock()->getName() : null),
+            'blockName' => ($parentBlock !== null ? $parentBlock->getName() : null),
             'validationRules' => $this->validationRules,
             'visibilityConditions' => $this->getVisibilityConditions(),
             'hasManyRelation' => false,
             'hasChildren' => false,
             'children' => $this->getChildren(),
             'parentId' => $this->getParentId(),
-            'parentName' => ($this->getParentField() !== null ? $this->getParentField()->getName() : null),
+            'parentName' => ($parentField !== null ? $parentField->getName() : null),
             'isATextualField' => $this->isATextualField(),
             'canHaveAfterAndBefore' => $this->canHaveAfterAndBefore(),
             'isFilterable' => $this->isFilterable(),
@@ -1032,7 +1021,7 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
         $clonedFields = $data['clonedFields'] ?? $data['cloned_fields'] ?? [];
 
         $fieldModel = self::hydrateFromArray([
-            'id' => (isset($data["id"]) ? $data["id"] : Uuid::v4()),
+            'id' => $data['id'] ?? Uuid::v4(),
             'box' => $box,
             'name' => $data['name'],
             'label' => $data['label'] ?? null,
@@ -1056,19 +1045,19 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
 
         $arrayOfFieldNames[] = $fieldModel->getName();
 
-        if (isset($data['blockId']) && !empty($data['blockId'])) {
+        if (!empty($data['blockId'])) {
             $fieldModel->setBlockId($data['blockId']);
         }
 
-        if (isset($data['block_id']) && !empty($data['block_id'])) {
+        if (!empty($data['block_id'])) {
             $fieldModel->setBlockId($data['block_id']);
         }
 
-        if (isset($data['parentId']) && !empty($data['parentId']) && (!isset($data['blockId']) || empty($data['blockId']))) {
+        if (!empty($data['parentId']) && empty($data['blockId'])) {
             $fieldModel->setParentId($data['parentId']);
         }
 
-        if (isset($data['parent_id']) && !empty($data['parent_id']) && (!isset($data['block_id']) || empty($data['block_id']))) {
+        if (!empty($data['parent_id']) && empty($data['block_id'])) {
             $fieldModel->setParentId($data['parent_id']);
         }
 
@@ -1106,7 +1095,7 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
 
                 try {
                     $optionModel = MetaFieldOptionModel::hydrateFromArray([
-                        'id' => (isset($option["id"]) ? $option["id"] : Uuid::v4()),
+                        'id' => $option['id'] ?? Uuid::v4(),
                         'metaField' => $fieldModel,
                         'label' => $label ?? $value,
                         'value' => $value,
@@ -1578,8 +1567,7 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
      */
     public function setBelongsAndFindLabels(BelongModel $belong): void
     {
-        $belongsTo = $belong->getBelongsTo();
-        $this->setBelongsToLabel($belongsTo);
+        $this->setBelongsToLabel($belong->getBelongsTo());
         $this->setFindLabel($belong->getFindAsSting());
     }
 

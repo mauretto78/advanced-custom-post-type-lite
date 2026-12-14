@@ -7123,3 +7123,6 @@ msgstr "\"type\" and \"original_name\" are reserved in a nested repeater"
 
 #~ msgid "Search an icon"
 #~ msgstr "Search an icon"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr "The table already exists: use \"Sync table\" to apply its definition."

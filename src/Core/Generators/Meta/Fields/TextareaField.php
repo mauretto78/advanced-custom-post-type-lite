@@ -25,11 +25,10 @@ class TextareaField extends AbstractField
         }
 
         if ($this->isChild()) {
-            $field = '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'[type]" value="'.MetaFieldModel::TEXTAREA_TYPE.'">';
-            $field .= '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'[original_name]" value="'.$this->metaField->getName().'">';
+            $field = $this->nestedTypeInputs(MetaFieldModel::TEXTAREA_TYPE);
             $textarea = '<textarea '.$this->required().' id="'.Strings::esc_attr($this->getIdName()).'[value]" name="'. Strings::esc_attr($this->getIdName()).'[value]" class="'.$cssClass.'" rows="'.$rows.'" cols="'.$cols.'"';
         } else {
-            $field = '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'_type" value="'.MetaFieldModel::TEXTAREA_TYPE.'">';
+            $field = $this->typeInput(MetaFieldModel::TEXTAREA_TYPE);
             $textarea = '<textarea '.$this->required().' id="'.Strings::esc_attr($this->getIdName()).'" name="'. Strings::esc_attr($this->getIdName()).'" class="'.$cssClass.'" rows="'.$rows.'" cols="'.$cols.'"';
         }
 

@@ -210,8 +210,7 @@ class TaxonomyGenerator
             $plural = $taxonomyName . 's';
         }
 
-        $taxonomyName = ucwords($taxonomyName);
-
+        $taxonomyKey = strtolower($taxonomyName);
         $options = array_merge(
             [
                 "hierarchical" => true,
@@ -222,7 +221,7 @@ class TaxonomyGenerator
                 'show_admin_column' => true,
                 "show_in_rest" => true,
                 "rewrite" => [
-                    "slug" => strtolower($taxonomyName)
+                    "slug" => $taxonomyKey
                 ]
             ],
             $options
@@ -239,48 +238,43 @@ class TaxonomyGenerator
             $customPostTypesArray[] = $customPostTypeModel->getName();
         }
 
+        $taxonomySettings = $this->taxonomyModel->getSettings();
+
         // custom_rewrite
-        if (isset($this->taxonomyModel->getSettings()['custom_rewrite']) && !empty($this->taxonomyModel->getSettings()['rewrite']) && !empty($this->taxonomyModel->getSettings()['custom_rewrite'])) {
+        if (!empty($taxonomySettings['rewrite']) && !empty($taxonomySettings['custom_rewrite'])) {
             $options['rewrite'] = [
-                'slug' => $this->taxonomyModel->getSettings()['custom_rewrite'],
+                'slug' => $taxonomySettings['custom_rewrite'],
             ];
         }
 
-        // with_front
-        if (isset($this->taxonomyModel->getSettings()['with_front']) && !empty($this->taxonomyModel->getSettings()['rewrite'])) {
-            if (!is_array($options['rewrite'])) {
-                $options['rewrite'] = [];
-            }
+        // with_front and hierarchical
+        foreach (['with_front' => 'with_front', 'rewrite_hierarchical' => 'hierarchical'] as $setting => $rewriteKey) {
+            if (isset($taxonomySettings[$setting]) && !empty($taxonomySettings['rewrite'])) {
+                if (!is_array($options['rewrite'])) {
+                    $options['rewrite'] = [];
+                }
 
-            $options['rewrite']['with_front'] = $this->taxonomyModel->getSettings()['with_front'];
+                $options['rewrite'][$rewriteKey] = $taxonomySettings[$setting];
+            }
         }
 
-        // hierarchical
-        if (isset($this->taxonomyModel->getSettings()['rewrite_hierarchical']) && !empty($this->taxonomyModel->getSettings()['rewrite'])) {
-            if (!is_array($options['rewrite'])) {
-                $options['rewrite'] = [];
-            }
-
-            $options['rewrite']['hierarchical'] = $this->taxonomyModel->getSettings()['rewrite_hierarchical'];
-        }
-
-        if (!taxonomy_exists(strtolower($taxonomyName))) {
+        if (!taxonomy_exists($taxonomyKey)) {
             register_taxonomy(
-                strtolower($taxonomyName),
+                $taxonomyKey,
                 $customPostTypesArray,
                 $options
             );
 
             // Add custom rewrite rule for hierarchical taxonomy URLs
             if (
-                isset($this->taxonomyModel->getSettings()['rewrite_hierarchical']) &&
-                $this->taxonomyModel->getSettings()['rewrite_hierarchical'] === true
+                isset($taxonomySettings['rewrite_hierarchical']) &&
+                $taxonomySettings['rewrite_hierarchical'] === true
             ) {
-                $rewriteSlug = $options['rewrite']['slug'] ?? strtolower($taxonomyName);
+                $rewriteSlug = $options['rewrite']['slug'] ?? $taxonomyKey;
 
                 add_rewrite_rule(
                     $rewriteSlug . '/(.+?)/?$',
-                    'index.php?' . strtolower($taxonomyName) . '=$matches[1]',
+                    'index.php?' . $taxonomyKey . '=$matches[1]',
                     'top'
                 );
             }

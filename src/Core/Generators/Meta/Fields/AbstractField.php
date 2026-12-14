@@ -281,28 +281,11 @@ abstract class AbstractField
     {
         $value = $this->getDefaultValue();
 
-        if (!$isMulti) {
-            if (!empty($value)) {
-                return [$value];
-            }
-
-            $default = [];
-            foreach ($options as $option) {
-                if ($option->isDefault()) {
-                    $default[] = $option->getValue();
-                }
-            }
-
-            if (empty($default)) {
-                return [];
-            }
-
-            return [
-                $default[0]
-            ];
+        if (!$isMulti && !empty($value)) {
+            return [$value];
         }
 
-        if (!empty($value) && is_array($value)) {
+        if ($isMulti && !empty($value) && is_array($value)) {
             return $value;
         }
 
@@ -313,7 +296,7 @@ abstract class AbstractField
             }
         }
 
-        return $default;
+        return $isMulti ? $default : array_slice($default, 0, 1);
     }
 
     /**
@@ -352,26 +335,24 @@ abstract class AbstractField
         $idName .= $opPrefix;
 
         if ($this->isChild()) {
-            $idName .= $this->parentName;
-
-            if ($this->WooCommerceLoopIndex !== null) {
-                $idName .= "_".$this->WooCommerceLoopIndex;
-            }
+            $idName .= $this->parentName.$this->wooCommerceLoopSuffix();
 
             $idName .= '['.$this->metaField->getNormalizedName().']['.$this->index.']';
 
-            $idName = self::removeDoubleOptionPagePrefix($idName, $opPrefix);
-
-            return esc_html($idName);
+            return esc_html(self::removeDoubleOptionPagePrefix($idName, $opPrefix));
         }
 
         $idName .= Strings::toDBFormat($this->metaField->getBox()->getName()) . '_' . $this->metaField->getInnerClonesKeySegment() . $this->metaField->getNormalizedName();
 
-        if ($this->WooCommerceLoopIndex !== null) {
-            $idName .= "_".$this->WooCommerceLoopIndex;
-        }
+        return esc_html($idName.$this->wooCommerceLoopSuffix());
+    }
 
-        return esc_html($idName);
+    /**
+     * @return string
+     */
+    private function wooCommerceLoopSuffix(): string
+    {
+        return ($this->WooCommerceLoopIndex !== null) ? "_".$this->WooCommerceLoopIndex : '';
     }
 
     /**
@@ -435,12 +416,23 @@ abstract class AbstractField
     {
         // field nested in a repeater
         if ($this->parentMetaField !== null) {
-            $key = $this->parentMetaField->getDbName();
-
-            return $this->getData($this->prependOptionPagePrefix($key));
+            return $this->getData($this->prependOptionPagePrefix(self::storedFieldDbName($this->parentMetaField)));
         }
 
         return null;
+    }
+
+    /**
+     * The db name the value of a Repeater/Flexible field is stored under: its own, or the one
+     * of the Repeater/Flexible field it is nested in (one level up).
+     *
+     * @param MetaFieldModel $field
+     *
+     * @return string
+     */
+    private static function storedFieldDbName(MetaFieldModel $field): string
+    {
+        return $field->getDbName();
     }
 
     /**
@@ -509,6 +501,45 @@ abstract class AbstractField
     }
 
     /**
+     * The stored date/time re-formatted for display: a canonical value is formatted with
+     * $format, any other value is parsed with $parse first. Null when there is nothing to show.
+     *
+     * @param string $displayFormat
+     * @param callable $format
+     * @param callable $parse
+     *
+     * @return string|null
+     */
+    protected function displayDateValue(string $displayFormat, callable $format, callable $parse): ?string
+    {
+        try {
+            $raw = $this->getDefaultValue();
+
+            if (empty($raw)) {
+                return null;
+            }
+
+            $formatted = $format($raw, $displayFormat);
+
+            if ($formatted !== null) {
+                return Strings::esc_attr($formatted);
+            }
+
+            $canonical = $parse($raw);
+
+            if ($canonical !== null) {
+                return Strings::esc_attr($format($canonical, $displayFormat));
+            }
+
+            return null;
+        } catch (\Exception $e) {
+            do_action('acpt/error', $e);
+
+            return null;
+        }
+    }
+
+    /**
      * @return WPAttachment[]
      */
     protected function getAttachments(): array
@@ -517,8 +548,9 @@ abstract class AbstractField
 
         // Other (legacy) fields
         if ($this->isChild()) {
-            $id = $this->getParentData()[$this->getMetaField()->getName()][$this->getIndex()]['attachment_id'] ?? '';
-            $url = $this->getParentData()[$this->getMetaField()->getName()][$this->getIndex()]['value'] ?? '';
+            $parentData = $this->getParentData();
+            $id = $parentData[$this->getMetaField()->getName()][$this->getIndex()]['attachment_id'] ?? '';
+            $url = $parentData[$this->getMetaField()->getName()][$this->getIndex()]['value'] ?? '';
         } else {
             $id = $this->getAttachmentId();
             $url = $this->getData($this->getIdName());
@@ -574,22 +606,18 @@ abstract class AbstractField
      */
     private function getAttachmentId(): ?string
     {
-        return $this->getData(Strings::esc_attr($this->getIdName()) . '_attachment_id') ?? null;
+        return $this->getData(Strings::esc_attr($this->getIdName()) . '_attachment_id');
     }
 
     /**
+     * Advanced options are not available in ACPT Lite
+     *
      * @param string $key
      *
-     * @return mixed|null
+     * @return null
      */
     protected function getAdvancedOption(string $key)
     {
-        foreach ($this->metaField->getAdvancedOptions() as $advancedOption) {
-            if ($advancedOption->getKey() === $key && $advancedOption->getValue() !== '') {
-                return $advancedOption->getUnserializedValue();
-            }
-        }
-
         return null;
     }
 
@@ -598,11 +626,9 @@ abstract class AbstractField
      */
     protected function displayLabel()
     {
-        $label = ($this->metaField->getLabel()) ? $this->metaField->getLabel() : $this->metaField->getName();
-        $label = esc_html($label);
-        $label = '<span>'.$this->addAsteriskToLabel($label).'</span>';
+        $label = '<span>'.$this->addAsteriskToLabel(esc_html($this->labelOrName())).'</span>';
 
-        if ($this->metaField->getForgedBy() !== null) {
+        if ($this->isCloned()) {
             $label .= '<span class="acpt-badge acpt-badge-info">CLONED</span>';
         }
 
@@ -621,13 +647,21 @@ abstract class AbstractField
      */
     protected function plainTextLabel(): string
     {
-        $label = ($this->metaField->getLabel()) ? $this->metaField->getLabel() : $this->metaField->getName();
+        $label = $this->labelOrName();
 
-        if ($this->metaField->getForgedBy() !== null) {
+        if ($this->isCloned()) {
             $label .= ' (cloned)';
         }
 
         return $label;
+    }
+
+    /**
+     * @return string
+     */
+    private function labelOrName(): string
+    {
+        return $this->metaField->getLabel() ?: $this->metaField->getName();
     }
 
     /**
@@ -645,16 +679,12 @@ abstract class AbstractField
     }
 
     /**
+     * Advanced options are not available in ACPT Lite
+     *
      * @return string
      */
     protected function getGridCssClass()
     {
-        foreach ($this->metaField->getAdvancedOptions() as $advancedOption) {
-            if ($advancedOption->getKey() === 'columns' && $advancedOption->getValue() !== '') {
-                return "grid-".$advancedOption->getValue();
-            }
-        }
-
         return '';
     }
 
@@ -665,10 +695,42 @@ abstract class AbstractField
      */
     private function displayRelation(string $relation): string
     {
-        switch ($relation) {
+        $sides = [];
+
+        if (!isset($sides[$relation])) {
+            return $relation;
         }
 
-        return $relation;
+        [$from, $sign, $to] = $sides[$relation];
+
+        return '<span class="relation-label">'.$from.'</span><span class="relation-sign">'.$sign.'</span><span class="relation-label">'.$to.'</span></span>';
+    }
+
+    /**
+     * The hidden inputs that carry the type of a field nested in a Repeater or in a block.
+     *
+     * @param string $type
+     *
+     * @return string
+     */
+    protected function nestedTypeInputs(string $type): string
+    {
+        $field = '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'[type]" value="'.$type.'">';
+        $field .= '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'[original_name]" value="'.$this->metaField->getName().'">';
+
+        return $field;
+    }
+
+    /**
+     * The hidden input that carries the type of a top-level field.
+     *
+     * @param string $type
+     *
+     * @return string
+     */
+    protected function typeInput(string $type): string
+    {
+        return '<input type="hidden" name="'. Strings::esc_attr($this->getIdName()).'_type" value="'.$type.'">';
     }
 
     /**
@@ -824,7 +886,7 @@ abstract class AbstractField
                 $return .= '<input type="hidden" name="meta_fields[]" value="'. esc_html($this->getIdName()) .'_type">';
                 $return .= '<input type="hidden" name="meta_fields[]" value="'. esc_html($this->getIdName()) .'_id">';
 
-                if ($this->metaField->getForgedBy() !== null) {
+                if ($this->isCloned()) {
                     $return .= '<input type="hidden" name="meta_fields[]" value="'. esc_html($this->getIdName()) .'_forged_by">';
                     $return .= '<input type="hidden" name="'.esc_html($this->getIdName()).'_forged_by" value="'. esc_html($this->metaField->getForgedBy()->getId()) .'">';
                 }
@@ -939,7 +1001,7 @@ abstract class AbstractField
     {
         $attr = ' data-conditional-rules-id="'.$this->metaField->getId().'"';
 
-        if ($this->metaField->getForgedBy() !== null) {
+        if ($this->isCloned()) {
             $attr .= ' data-conditional-rules-field-forged-by="'.$this->metaField->getForgedBy()->getId().'"';
         }
 
@@ -993,10 +1055,6 @@ abstract class AbstractField
      */
     protected function nestedFieldsChecks(array $fields = []): array
     {
-        if (empty($fields)) {
-            return [];
-        }
-
         $return = [];
 
         foreach ($fields as $child) {

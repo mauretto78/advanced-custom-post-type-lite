@@ -12,7 +12,7 @@ abstract class AbstractValueObject
     /**
      * Populates the object properties from the given array.
      *
-     * @param array<string, mixed> $array An associative array containing data with keys 'key' and 'value'.
+     * @param array<string, mixed> $array
      * @return void
      */
     abstract public function fromArray(array $array);

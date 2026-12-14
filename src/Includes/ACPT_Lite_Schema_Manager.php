@@ -56,8 +56,8 @@ class ACPT_Lite_Schema_Manager
         }
 
         return (
-            ($oldVersion === null || version_compare($migrationVersion, $oldVersion, ">=") == true) &&
-            version_compare($migrationVersion, $newVersion, "<=") == true
+            ($oldVersion === null || version_compare($migrationVersion, $oldVersion, ">=")) &&
+            version_compare($migrationVersion, $newVersion, "<=")
         );
     }
 

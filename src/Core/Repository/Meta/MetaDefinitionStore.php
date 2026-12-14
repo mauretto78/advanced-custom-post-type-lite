@@ -50,6 +50,16 @@ class MetaDefinitionStore
      */
     private int $generation = 0;
 
+    /**
+     * Serialized bytes copied since the last cycle collection.
+     */
+    private int $copiedBytes = 0;
+
+    /**
+     * Copied bytes after which the garbage cycles are collected (see copy()).
+     */
+    private const COLLECT_CYCLES_AFTER_BYTES = 4 * 1024 * 1024;
+
     public function __construct(MetaDefinitionLoader $loader)
     {
         $this->loader = $loader;
@@ -71,7 +81,7 @@ class MetaDefinitionStore
     {
         if (array_key_exists($key, $this->results)) {
             try {
-                return unserialize($this->results[$key]);
+                return $this->copy($this->results[$key]);
             } catch (\Throwable $exception) {
                 unset($this->results[$key]);
                 do_action("acpt/error", $exception);
@@ -82,7 +92,7 @@ class MetaDefinitionStore
 
         if ($persisted !== null) {
             try {
-                $value = unserialize($persisted);
+                $value = $this->copy($persisted);
                 $this->results[$key] = $persisted;
 
                 return $value;
@@ -105,6 +115,31 @@ class MetaDefinitionStore
         }
 
         return $value;
+    }
+
+    /**
+     * A copy of a stored result.
+     *
+     * The copies are cyclic (field -> box -> group -> boxes -> fields), so a dropped one
+     * is freed only by PHP's cycle collector, which runs rarely once its earlier runs
+     * freed little: a script reading the fields of many posts (get_acpt_fields() in a
+     * loop, ~50 KB copied per field) grew by MBs per post and hit memory_limit (#1493).
+     * Collecting every few MB copied keeps the peak near what the live copies need.
+     *
+     * @param string $serialized
+     *
+     * @return mixed
+     */
+    private function copy(string $serialized)
+    {
+        $this->copiedBytes += strlen($serialized);
+
+        if ($this->copiedBytes >= self::COLLECT_CYCLES_AFTER_BYTES) {
+            $this->copiedBytes = 0;
+            gc_collect_cycles();
+        }
+
+        return unserialize($serialized);
     }
 
     /**

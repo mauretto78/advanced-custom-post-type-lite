@@ -7232,3 +7232,6 @@ msgstr ""
 
 #~ msgid "Search an icon"
 #~ msgstr "Ikon keresése"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

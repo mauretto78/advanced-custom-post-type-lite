@@ -43,13 +43,8 @@ class Sanitizer
      *
      * @param string $type   The field type that drives the sanitization policy.
      * @param mixed  $value  The raw data to sanitize.
-     * @param array  $options Optional overrides (e.g. allow_html, allow_iframe, allow_dangerous_content, unslashed: the value is not slashed, keep its backslashes).
+     * @param array<string, mixed> $options Optional overrides (e.g. allow_html, allow_iframe, allow_dangerous_content, unslashed: the value is not slashed, keep its backslashes).
      * @return mixed The sanitized value, or null when $value is null.
-     */
-    /**
-     * @param mixed $value
-     * @param array<string, mixed> $options
-     * @return mixed
      */
     public static function sanitizeRawData(string $type, $value, array $options = [])
     {
@@ -59,7 +54,7 @@ class Sanitizer
 
         // Escape hatch: skip all sanitization.
         // Only use this when the source is trusted (e.g. an internal admin-only feature).
-        if (isset($options['allow_dangerous_content']) && $options['allow_dangerous_content']) {
+        if (!empty($options['allow_dangerous_content'])) {
             return $value;
         }
 
@@ -211,13 +206,12 @@ class Sanitizer
      * so the JSON Schema's type constraints on settings properties remain satisfied.
      *
      * @param array<mixed> $data
-     * @param array<string, mixed> $options
      * @return array<string, mixed>
      */
-    private static function sanitizeTableData(array $data, array $options): array
+    private static function sanitizeTableData(array $data): array
     {
         if (isset($data['settings']) && is_array($data['settings'])) {
-            $data['settings'] = self::sanitizeTableSettings($data['settings'], $options);
+            $data['settings'] = self::sanitizeTableSettings($data['settings']);
         }
 
         if (isset($data['data']) && is_array($data['data'])) {
@@ -249,16 +243,15 @@ class Sanitizer
      * Non-string scalars (integers, booleans) are preserved unchanged.
      *
      * @param array<mixed> $settings
-     * @param array<string, mixed> $options
      * @return array<mixed>
      */
-    private static function sanitizeTableSettings(array $settings, array $options): array
+    private static function sanitizeTableSettings(array $settings): array
     {
         foreach ($settings as $key => $value) {
             if (is_string($value)) {
                 $settings[$key] = sanitize_text_field($value);
             } elseif (is_array($value)) {
-                $settings[$key] = self::sanitizeTableSettings($value, $options);
+                $settings[$key] = self::sanitizeTableSettings($value);
             }
             // Booleans and integers are preserved as-is.
         }
@@ -508,8 +501,7 @@ class Sanitizer
     /**
      * Sanitizes a Base64-encoded image string.
      * Returns an empty string when the value is not a valid Base64 image.
-     */
-    /**
+     *
      * @param string $base64
      *
      * @return string

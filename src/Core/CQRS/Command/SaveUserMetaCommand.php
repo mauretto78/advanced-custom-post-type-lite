@@ -38,9 +38,7 @@ class SaveUserMetaCommand extends AbstractSaveMetaCommand implements CommandInte
      */
     public function execute(): void
     {
-        $user_id = $this->userId;
-
-        if (!current_user_can('edit_user', $user_id)) {
+        if (!current_user_can('edit_user', $this->userId)) {
             return;
         }
 
@@ -48,20 +46,9 @@ class SaveUserMetaCommand extends AbstractSaveMetaCommand implements CommandInte
 
         foreach ($this->metaGroups as $metaGroup) {
 
-            foreach ($metaGroup->getBoxes() as $boxModel) {
-                foreach ($boxModel->getFields() as $fieldModel) {
-                    if ($this->hasField($fieldModel)) {
-                        $fieldModel->setBelongsToLabel(MetaTypes::USER);
-                        $elementId = $this->userId;
-
-                        $fieldEntries[] = [
-                            'field'     => $fieldModel,
-                            'elementId' => $elementId,
-                            'belongsTo' => MetaTypes::USER,
-                        ];
-                    }
-                }
-            }
+            $fieldEntries = array_merge($fieldEntries, $this->groupFieldEntries($metaGroup, MetaTypes::USER, function () {
+                return $this->userId;
+            }));
         }
 
         $this->validateAndSaveFields($fieldEntries);

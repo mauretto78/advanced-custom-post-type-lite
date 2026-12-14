@@ -29,6 +29,7 @@ const NameLabelInlineEdit = ({
     nameOnly = false,
     primaryField = 'label',
     autoSlug = true,
+    untouched = false,
     showAutoSlugToggle = true,
     nameReadOnly = false,
     nameValidate = {},
@@ -48,7 +49,7 @@ const NameLabelInlineEdit = ({
     // simply reopening an existing item to tweak its label can't silently
     // wipe an intentional custom slug (see handleNameChange below for the
     // same-session case).
-    const [autoSlugOn, setAutoSlugOn] = useState(() => autoSlug && (!name || name === slugifyName(label)));
+    const [autoSlugOn, setAutoSlugOn] = useState(() => autoSlug && (!name || name === slugifyName(label) || untouched));
     const editRef = useRef(null);
 
     useOutsideClick([editRef], () => setIsEditing(false));
@@ -214,6 +215,8 @@ NameLabelInlineEdit.propTypes = {
     nameOnly:           PropTypes.bool,
     primaryField:       PropTypes.oneOf(['name', 'label']),
     autoSlug:           PropTypes.bool,
+    // the name is still the one the editor gave a new item: auto slug starts ON (#1492)
+    untouched:          PropTypes.bool,
     showAutoSlugToggle: PropTypes.bool,
     nameReadOnly:       PropTypes.bool,
     nameValidate:       PropTypes.object,

@@ -29,9 +29,7 @@ class Language
      */
     public static function isSupported($languageCode)
     {
-        $supported = self::supported();
-
-        return in_array($languageCode, $supported);
+        return in_array($languageCode, self::supported());
     }
 
     /**
@@ -388,10 +386,8 @@ class Language
      */
     public static function getLabel($code): ?string
     {
-        if (isset(self::list()[$code])) {
-            return self::list()[$code];
-        }
+        $list = self::list();
 
-        return null;
+        return isset($list[$code]) ? $list[$code] : null;
     }
 }

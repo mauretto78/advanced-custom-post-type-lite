@@ -27,38 +27,17 @@ class Arrays
      */
     public static function valueFromIndex(array $array, $indexString)
     {
-        $indexArray = str_replace(["]","["], ".", $indexString);
-        $indexArray = explode(".", $indexArray);
+        $value = $array;
 
-        $next = null;
-        $prev = $array;
+        foreach (explode(".", str_replace(["]","["], ".", $indexString)) as $key) {
+            if (is_numeric($key)) {
+                $key = (int)$key;
+            }
 
-        foreach ($indexArray as $key) {
-            self::valueFromIndexPipeline($key, $prev, $next);
+            $value = $value[$key] ?? null;
         }
 
-        return $next;
-    }
-
-    /**
-     * @param mixed $key
-     * @param mixed $prev
-     * @param mixed $next
-     * @return void
-     */
-    private static function valueFromIndexPipeline($key, &$prev, &$next): void
-    {
-        if (is_numeric($key)) {
-            $key = (int)$key;
-        }
-
-        if (!isset($prev[$key])) {
-            $prev = null;
-            $next = null;
-        } else {
-            $next = $prev[$key];
-            $prev = $prev[$key];
-        }
+        return $value;
     }
 
     /**
@@ -78,11 +57,7 @@ class Arrays
                 // multi search
                 $key_result = self::path($needle, $key, $value);
                 if ($key_result !== false) {
-                    $return = '';
-                    $return .= '['.$k.']';
-                    $return .= $key_result;
-
-                    return $return;
+                    return '['.$k.']'.$key_result;
                 }
             }
         }
@@ -138,18 +113,13 @@ class Arrays
      */
     public static function toPlainText(array $array, string $prefix = ''): string
     {
-        $arrayFlat = self::arrayFlat($array, $prefix);
-        $arrayToPlainText = '';
+        $pairs = [];
 
-        foreach ($arrayFlat as $key => $value) {
-            $arrayToPlainText .= "'".$key."': '".$value."'";
-
-            if ($key !== array_key_last($arrayFlat)) {
-                $arrayToPlainText .= ', ';
-            }
+        foreach (self::arrayFlat($array, $prefix) as $key => $value) {
+            $pairs[] = "'".$key."': '".$value."'";
         }
 
-        return $arrayToPlainText;
+        return implode(', ', $pairs);
     }
 
     /**

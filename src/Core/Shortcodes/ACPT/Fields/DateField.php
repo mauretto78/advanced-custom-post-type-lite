@@ -25,14 +25,9 @@ class DateField extends AbstractField
         }
 
         try {
-            $savedForm = $rawData['format'] ?? self::DEFAULT_FORMAT;
-            $date = \DateTime::createFromFormat($savedForm, $rawData['value']);
+            $date = $this->createDate($rawData['value'], $rawData['format'] ?? null, self::DEFAULT_FORMAT);
 
-            if (!$date instanceof \DateTime) {
-                $date = \DateTime::createFromFormat(self::DEFAULT_FORMAT, $rawData['value']);
-            }
-
-            if (!$date instanceof \DateTime) {
+            if ($date === null) {
                 return null;
             }
 
@@ -42,6 +37,25 @@ class DateField extends AbstractField
 
             return null;
         }
+    }
+
+    /**
+     * Parse a stored value with its saved format, falling back to the default one
+     *
+     * @param mixed $value
+     * @param mixed $savedFormat
+     * @param string $defaultFormat
+     * @return \DateTime|null
+     */
+    protected function createDate($value, $savedFormat, string $defaultFormat): ?\DateTime
+    {
+        $date = \DateTime::createFromFormat($savedFormat ?? $defaultFormat, $value);
+
+        if (!$date instanceof \DateTime) {
+            $date = \DateTime::createFromFormat($defaultFormat, $value);
+        }
+
+        return $date instanceof \DateTime ? $date : null;
     }
 
     /**

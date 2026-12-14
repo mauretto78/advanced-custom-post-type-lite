@@ -78,23 +78,9 @@ class MetaController extends AbstractController
         if (!empty($this->request->post('data'))) {
             $data = $this->sanitizeJsonData($this->request->post('data'));
 
-            try {
-                $command = new CopyMetaBoxCommand($data);
-                $command->execute();
-
-                $return = [
-                    'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
+            wp_send_json($this->runCommand(function () use ($data) {
+                (new CopyMetaBoxCommand($data))->execute();
+            }));
         }
     }
 
@@ -110,7 +96,7 @@ class MetaController extends AbstractController
                 ]);
             }
 
-            try {
+            wp_send_json($this->runCommand(function () use ($data) {
                 foreach ($data['boxIds'] as $boxId) {
                     $command = new CopyMetaBoxCommand([
                         'boxId' => $boxId,
@@ -119,20 +105,7 @@ class MetaController extends AbstractController
                     ]);
                     $command->execute();
                 }
-
-                $return = [
-                    'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
+            }));
         }
     }
 
@@ -141,23 +114,9 @@ class MetaController extends AbstractController
         if (!empty($this->request->post('data'))) {
             $data = $this->sanitizeJsonData($this->request->post('data'));
 
-            try {
-                $command = new CopyMetaFieldCommand($data);
-                $command->execute();
-
-                $return = [
-                    'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
+            wp_send_json($this->runCommand(function () use ($data) {
+                (new CopyMetaFieldCommand($data))->execute();
+            }));
         }
     }
 
@@ -221,23 +180,9 @@ class MetaController extends AbstractController
 
             $id = $data['id'];
 
-            try {
-                $command = new DeleteMetaGroupCommand($id);
-                $command->execute();
-
-                $return = [
-                        'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                        'success' => false,
-                        'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
+            wp_send_json($this->runCommand(function () use ($id) {
+                (new DeleteMetaGroupCommand($id))->execute();
+            }));
         }
 
         wp_send_json([
@@ -352,7 +297,7 @@ class MetaController extends AbstractController
             }
 
             $belongsTo = $data['belongsTo'];
-            $exclude = (isset($data['exclude'])) ? $data['exclude'] : null;
+            $exclude = $data['exclude'] ?? null;
 
             $query = new FetchElementsQuery($belongsTo, $exclude);
 
@@ -483,7 +428,7 @@ class MetaController extends AbstractController
         }
 
         $id = $data['id'];
-        $lazy = isset($data ['lazy']) ? $data ['lazy'] : false;
+        $lazy = $data['lazy'] ?? false;
 
         wp_send_json(MetaRepository::getMetaFieldById($id, $lazy));
     }
@@ -603,24 +548,9 @@ class MetaController extends AbstractController
             ], 500);
         }
 
-        try {
-            $httpStatus = 200;
-            $command = new SaveMetaGroupCommand($data);
-            $return = [
-                'id' => $command->execute(),
-                'success' => true
-            ];
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-
-            $httpStatus = 500;
-            $return = [
-                'success' => false,
-                'error' => $exception->getMessage()
-            ];
-        }
-
-        wp_send_json($return, $httpStatus);
+        $this->sendCommandResult(function () use ($data) {
+            return (new SaveMetaGroupCommand($data))->execute();
+        });
     }
 
 }

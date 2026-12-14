@@ -55,11 +55,7 @@ class Url
      */
     public static function host(): string
     {
-        if (isset($_SERVER['HTTPS'])) {
-            $protocol = ($_SERVER['HTTPS'] && $_SERVER['HTTPS'] != "off") ? "https" : "http";
-        } else {
-            $protocol = 'http';
-        }
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != "off") ? "https" : "http";
 
         return $protocol . "://" . $_SERVER['HTTP_HOST'];
     }
@@ -128,16 +124,15 @@ class Url
 
         $pageURL = 'http';
 
-        $https = $request ? $request->server('HTTPS') : ($_SERVER["HTTPS"] ?? null);
-        if (isset($https) && $https == "on") {
+        if (self::server('HTTPS', null, $request) == "on") {
             $pageURL .= "s";
         }
 
         $pageURL .= "://";
 
-        $serverPort = $request ? $request->server('SERVER_PORT', '80') : ($_SERVER["SERVER_PORT"] ?? '80');
-        $serverName = $request ? $request->server('SERVER_NAME', '') : ($_SERVER["SERVER_NAME"] ?? '');
-        $requestUri = $request ? $request->server('REQUEST_URI', '') : ($_SERVER["REQUEST_URI"] ?? '');
+        $serverPort = self::server('SERVER_PORT', '80', $request);
+        $serverName = self::server('SERVER_NAME', '', $request);
+        $requestUri = self::server('REQUEST_URI', '', $request);
 
         if ($serverPort != "80") {
             $pageURL .= $serverName . ":" . $serverPort . $requestUri;
@@ -168,11 +163,7 @@ class Url
      */
     public static function isValid(string $url): bool
     {
-        if (filter_var($url, FILTER_VALIDATE_URL)) {
-            return true;
-        }
-
-        return false;
+        return (bool) filter_var($url, FILTER_VALIDATE_URL);
     }
 
     /**
@@ -183,10 +174,20 @@ class Url
      */
     private static function isCli(?Request $request = null): bool
     {
-        if ($request === null && php_sapi_name() === 'cli') {
-            return true;
-        }
+        return $request === null && php_sapi_name() === 'cli';
+    }
 
-        return false;
+    /**
+     * A server value from the request when given, or from $_SERVER.
+     *
+     * @param string $key
+     * @param mixed $default
+     * @param Request|null $request
+     *
+     * @return mixed
+     */
+    private static function server(string $key, $default, ?Request $request)
+    {
+        return $request ? $request->server($key, $default) : ($_SERVER[$key] ?? $default);
     }
 }

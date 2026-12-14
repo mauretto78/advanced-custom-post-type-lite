@@ -69,13 +69,7 @@ class Posts
         global $wpdb;
 
         $allowedStatuses = ['publish', 'pending', 'draft', 'future', 'private'];
-        $statuses        = !empty($statusFilter)
-            ? array_values(array_intersect($statusFilter, $allowedStatuses))
-            : $allowedStatuses;
-
-        if (empty($statuses)) {
-            $statuses = $allowedStatuses;
-        }
+        $statuses        = array_values(array_intersect($statusFilter, $allowedStatuses)) ?: $allowedStatuses;
 
         $statusPlaceholders = implode(',', array_fill(0, count($statuses), '%s'));
         $params             = array_merge([$postType], $statuses);
@@ -83,27 +77,32 @@ class Posts
         $query = "SELECT ID, post_title, post_parent FROM {$wpdb->prefix}posts WHERE post_type=%s and post_status IN ($statusPlaceholders)";
         $query .= ($restrictLoggedUserPosts) ? " AND post_author = " . get_current_user_id() : "";
 
-        if (!empty($parentIds)) {
-            $parentIntIds = array_values(array_filter(array_map('intval', $parentIds)));
-            if (!empty($parentIntIds)) {
-                $parentPlaceholders = implode(',', array_fill(0, count($parentIntIds), '%d'));
-                $query             .= " AND post_parent IN ($parentPlaceholders)";
-                $params             = array_merge($params, $parentIntIds);
-            }
-        }
-
-        if (!empty($postIds)) {
-            $postIntIds = array_values(array_filter(array_map('intval', $postIds)));
-            if (!empty($postIntIds)) {
-                $postPlaceholders = implode(',', array_fill(0, count($postIntIds), '%d'));
-                $query             .= " AND ID IN ($postPlaceholders)";
-                $params             = array_merge($params, $postIntIds);
-            }
-        }
+        self::addIdsFilter($query, $params, 'post_parent', $parentIds);
+        self::addIdsFilter($query, $params, 'ID', $postIds);
 
         $query .= ' ORDER BY post_title ASC';
 
         return ACPT_Lite_DB::getResults($query, $params);
+    }
+
+    /**
+     * Appends "AND <column> IN (...)" for the non-zero integer ids of the list, if any.
+     *
+     * @param string $query
+     * @param array<int, mixed> $params
+     * @param string $column
+     * @param array<int, int|string> $ids
+     */
+    private static function addIdsFilter(string &$query, array &$params, string $column, array $ids): void
+    {
+        $intIds = array_values(array_filter(array_map('intval', $ids)));
+
+        if (empty($intIds)) {
+            return;
+        }
+
+        $query .= " AND ".$column." IN (".implode(',', array_fill(0, count($intIds), '%d')).")";
+        $params = array_merge($params, $intIds);
     }
 
     /**
@@ -115,9 +114,7 @@ class Posts
             global $wpdb;
             $key = "SELECT ID, post_title, post_parent FROM {$wpdb->prefix}posts WHERE post_type='".$postType."' and post_status IN ('publish','pending','draft','future','private') order by post_title asc";
             ACPT_Lite_DB::invalidateCacheKey($key);
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-        } catch (InvalidArgumentException $exception) {
+        } catch (\Exception | InvalidArgumentException $exception) {
             do_action("acpt/error", $exception);
         }
     }
@@ -149,10 +146,10 @@ class Posts
         try {
             global $wpdb;
 
-            $postTypeParam = isset($args['post_type']) ? $args['post_type'] : null;
-            $postStatusParam = isset($args['post_status']) ? $args['post_status'] : null;
-            $taxonomyParam = isset($args['taxonomy']) ? $args['taxonomy'] : null;
-            $authorParam = isset($args['author']) ? $args['author'] : null;
+            $postTypeParam = $args['post_type'] ?? null;
+            $postStatusParam = $args['post_status'] ?? null;
+            $taxonomyParam = $args['taxonomy'] ?? null;
+            $authorParam = $args['author'] ?? null;
 
             $posts = [];
             $postTypes = get_post_types([
@@ -168,7 +165,7 @@ class Posts
 
             foreach ($postTypes as $postType) {
                 $childPosts = [];
-                $postStatus = ($postStatusParam !== null) ? $postStatusParam : 'publish';
+                $postStatus = $postStatusParam ?? 'publish';
                 $queryArgs = [$postType, $postStatus];
 
                 $sql = "

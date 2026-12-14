@@ -21,33 +21,44 @@ class DeleteMetaFieldValueCommand extends AbstractMetaFieldValueCommand implemen
         switch ($this->belongsTo) {
             case MetaTypes::MEDIA:
             case MetaTypes::CUSTOM_POST_TYPE:
-                [$keyClause, $keyArgs] = $this->keyPredicate('meta_key', $this->fieldModel->getDbName());
-                $sql  = "DELETE FROM `{$wpdb->prefix}postmeta` WHERE {$keyClause} AND post_id = %d";
-                $args = array_merge($keyArgs, [$this->location]);
+                [$sql, $args] = $this->metaTableDelete('postmeta', 'post_id');
                 break;
 
             case MetaTypes::TAXONOMY:
-                [$keyClause, $keyArgs] = $this->keyPredicate('meta_key', $this->fieldModel->getDbName());
-                $sql  = "DELETE FROM `{$wpdb->prefix}termmeta` WHERE {$keyClause} AND term_id = %d";
-                $args = array_merge($keyArgs, [$this->location]);
+                [$sql, $args] = $this->metaTableDelete('termmeta', 'term_id');
                 break;
 
             case MetaTypes::USER:
-                [$keyClause, $keyArgs] = $this->keyPredicate('meta_key', $this->fieldModel->getDbName());
-                $sql  = "DELETE FROM `{$wpdb->prefix}usermeta` WHERE {$keyClause} AND user_id = %d";
-                $args = array_merge($keyArgs, [$this->location]);
+                [$sql, $args] = $this->metaTableDelete('usermeta', 'user_id');
                 break;
 
             case MetaTypes::COMMENT:
-                [$keyClause, $keyArgs] = $this->keyPredicate('meta_key', $this->fieldModel->getDbName());
-                $sql  = "DELETE FROM `{$wpdb->prefix}commentmeta` WHERE {$keyClause} AND comment_id = %d";
-                $args = array_merge($keyArgs, [$this->location]);
+                [$sql, $args] = $this->metaTableDelete('commentmeta', 'comment_id');
                 break;
         }
 
         if (isset($sql) && isset($args)) {
             ACPT_Lite_DB::executeQueryOrThrowException($sql, $args);
         }
+    }
+
+    /**
+     * The DELETE of this field's keys from a meta table, for this location's object.
+     *
+     * @param string $table
+     * @param string $idColumn
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private function metaTableDelete(string $table, string $idColumn): array
+    {
+        global $wpdb;
+
+        [$keyClause, $keyArgs] = $this->keyPredicate('meta_key', $this->fieldModel->getDbName());
+
+        return [
+            "DELETE FROM `{$wpdb->prefix}{$table}` WHERE {$keyClause} AND {$idColumn} = %d",
+            array_merge($keyArgs, [$this->location]),
+        ];
     }
 
     /**

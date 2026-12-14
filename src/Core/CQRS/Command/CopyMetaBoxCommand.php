@@ -5,7 +5,6 @@ namespace ACPT_Lite\Core\CQRS\Command;
 use ACPT_Lite\Core\Repository\MetaRepository;
 use ACPT_Lite\Core\Validators\ArgumentsArrayValidator;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
-use ACPT_Lite\Utils\PHP\Arrays;
 
 class CopyMetaBoxCommand extends AbstractCopyCommand implements CommandInterface
 {
@@ -89,17 +88,7 @@ class CopyMetaBoxCommand extends AbstractCopyCommand implements CommandInterface
         }
 
         $duplicatedMetaBox = $this->copyBox($metaBox, $targetMetaGroup[0]);
-        $duplicatedMetaBox->changeSort(Arrays::count($targetMetaGroup[0]->getBoxes())+1);
-
-        if ($this->position !== null) {
-            $duplicatedMetaBox->changeSort($this->position+1);
-
-            foreach ($targetMetaGroup[0]->getBoxes() as $sort => $box) {
-                $newSort = ($sort > $this->position) ? $sort+1 : $sort;
-                $box->changeSort($newSort);
-                MetaRepository::saveMetaBox($box);
-            }
-        }
+        $this->placeCopy($duplicatedMetaBox, $targetMetaGroup[0]->getBoxes(), $this->position, [MetaRepository::class, 'saveMetaBox']);
 
         ACPT_Lite_DB::startTransaction();
 

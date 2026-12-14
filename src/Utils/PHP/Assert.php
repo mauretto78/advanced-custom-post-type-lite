@@ -31,7 +31,7 @@ class Assert extends WebmozartAssert
     {
         if (!\is_string($value) && !\is_array($value)) {
             static::reportInvalidArgument(\sprintf(
-                $message ? $message : 'Expected a string or array. Got: %s',
+                $message ?: 'Expected a string or array. Got: %s',
                 static::typeToString($value)
             ));
         }
@@ -40,7 +40,6 @@ class Assert extends WebmozartAssert
     /**
      * @param mixed  $value
      * @param string|null $message
-     * @return void
      *
      * @throws InvalidArgumentException
      *
@@ -56,7 +55,7 @@ class Assert extends WebmozartAssert
 
         if (empty($matches[0])) {
             static::reportInvalidArgument(\sprintf(
-                $message ? $message : 'Expected a value to be a valid color. Got: %s',
+                $message ?: 'Expected a value to be a valid color. Got: %s',
                 static::valueToString($value)
             ));
         }
@@ -77,7 +76,7 @@ class Assert extends WebmozartAssert
     {
         if (!\is_string($value) || trim($value) === '') {
             static::reportInvalidArgument(\sprintf(
-                $message ? $message : 'Expected a value to be a valid date. Got: %s',
+                $message ?: 'Expected a value to be a valid date. Got: %s',
                 static::valueToString($value)
             ));
         }
@@ -89,7 +88,6 @@ class Assert extends WebmozartAssert
      *
      * @param mixed  $value
      * @param string|null $message
-     * @return void
      *
      * @throws InvalidArgumentException
      *
@@ -115,7 +113,7 @@ class Assert extends WebmozartAssert
 
         if (false === \filter_var($url, FILTER_VALIDATE_URL)) {
             static::reportInvalidArgument(\sprintf(
-                $message ? $message : 'Expected a value to be a valid url. Got: %s',
+                $message ?: 'Expected a value to be a valid url. Got: %s',
                 static::valueToString($value)
             ));
         }

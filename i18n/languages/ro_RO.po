@@ -7187,3 +7187,6 @@ msgstr ""
 #~ "field)"
 #~ msgstr ""
 #~ "Limita numărului de elemente permise ([1-100] numai pentru câmpul repetor)"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

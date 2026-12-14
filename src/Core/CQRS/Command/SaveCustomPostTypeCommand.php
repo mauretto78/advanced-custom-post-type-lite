@@ -60,19 +60,11 @@ class SaveCustomPostTypeCommand implements CommandInterface, LogFormatInterface
         $customPostTypeGenerator = new CustomPostTypeGenerator($postTypeModel);
         $customPostTypeGenerator->reRegisterPostType();
 
-        $this->flushPermalinkRules();
+        flush_rewrite_rules();
 
         do_action("acpt/custom_post_type/save", $this, $postTypeModel);
 
         return $postTypeModel->getId();
-    }
-
-    /**
-     * Reset the permalink structure
-     */
-    private function flushPermalinkRules(): void
-    {
-        flush_rewrite_rules();
     }
 
     /**

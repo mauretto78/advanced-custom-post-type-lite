@@ -109,10 +109,11 @@ if (!function_exists('save_acpt_meta_group_definition')) {
 
 if (!function_exists('get_acpt_meta_group_structure')) {
     /**
-     * Read only. One meta group's boxes and top level fields, in ACPT's order, without values.
+     * Read only. One meta group's boxes and top level fields, in ACPT's order, without values,
+     * and its post type locations in belongs_to (other kinds of location are left out at level 1).
      *
      * @param string $groupId
-     * @return array{id: string, name: string, boxes: list<array{id: string, name: string, fields: list<array{id: string, name: string, type: string, label: string}>}>}|WP_Error
+     * @return array{id: string, name: string, belongs_to: list<array{post_type: string}>, boxes: list<array{id: string, name: string, fields: list<array{id: string, name: string, type: string, label: string}>}>}|WP_Error
      *         WP_Error codes: acpt_group_not_found, acpt_db_error.
      */
     function get_acpt_meta_group_structure(string $groupId)
@@ -136,7 +137,13 @@ if (!function_exists('get_acpt_meta_group_structure')) {
                 $boxes[] = ['id' => $box['id'], 'name' => $box['name'], 'fields' => $fields];
             }
 
-            return ['id' => $structure['id'], 'name' => $structure['name'], 'boxes' => $boxes];
+            $belongsTo = [];
+
+            foreach (PublicApiV1Helper::groupPostTypes([$structure['id']])[$structure['id']] ?? [] as $postType) {
+                $belongsTo[] = ['post_type' => $postType];
+            }
+
+            return ['id' => $structure['id'], 'name' => $structure['name'], 'belongs_to' => $belongsTo, 'boxes' => $boxes];
         } catch (\Throwable $exception) {
             do_action("acpt/error", $exception);
 
@@ -243,15 +250,17 @@ if (!function_exists('remove_acpt_meta_group')) {
      * Deletes one meta group with everything under it: its location rules, boxes, fields
      * (child fields included), each field's choices, advanced options, validation rules
      * and conditions, the conditions of other fields that name a removed field, and every
-     * post meta row under a storage key of its fields. Built for roll back: no hooks, no
+     * post meta row under a storage key of its fields. With `values: 'none'` it deletes no
+     * post meta row (ACPT_PUBLIC_API_REMOVE_KEEPS_VALUES). Built for roll back: no hooks, no
      * cache work (call flush_acpt_caches() after the commit), no capability check.
      *
      * @param string $groupId
+     * @param array{values?: string} $options
      * @return array{fields_removed: int, values_deleted: int}|WP_Error
      *         fields_removed counts the group's top level fields, values_deleted the post meta rows.
      *         WP_Error codes: acpt_group_not_found, acpt_db_error. After any WP_Error the caller rolls back.
      */
-    function remove_acpt_meta_group(string $groupId)
+    function remove_acpt_meta_group(string $groupId, array $options = [])
     {
         try {
             $structure = PublicApiV1Helper::readGroupStructure($groupId);
@@ -271,7 +280,7 @@ if (!function_exists('remove_acpt_meta_group')) {
                 }
             }
 
-            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds);
+            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds, PublicApiV1Helper::keepsValues($options));
             PublicApiV1Helper::deleteBoxes($boxIds);
             PublicApiV1Helper::deleteGroupRow($groupId);
 
@@ -287,18 +296,20 @@ if (!function_exists('remove_acpt_meta_group')) {
 if (!function_exists('remove_acpt_meta_fields')) {
     /**
      * Deletes some fields of a meta group, as remove_acpt_meta_group() deletes them (values
-     * included), then each listed box that holds no field any more. Every id must belong
-     * to the group, checked before anything is written. Ids that aren't strings are ignored.
+     * included, unless `values: 'none'`), then each listed box that holds no field any more.
+     * Every id must belong to the group, checked before anything is written. Ids that
+     * aren't strings are ignored.
      *
      * @param string $groupId
      * @param array<int, string> $fieldIds
      * @param array<int, string> $boxIds
+     * @param array{values?: string} $options
      * @return array{fields_removed: int, boxes_removed: int, values_deleted: int, kept_boxes: list<string>}|WP_Error
      *         kept_boxes lists the listed boxes that still hold fields, in the order sent.
      *         WP_Error codes: acpt_group_not_found, acpt_definition_not_in_group (data: {ids: list<string>}),
      *         acpt_db_error. After any WP_Error the caller rolls back.
      */
-    function remove_acpt_meta_fields(string $groupId, array $fieldIds, array $boxIds)
+    function remove_acpt_meta_fields(string $groupId, array $fieldIds, array $boxIds, array $options = [])
     {
         try {
             if (PublicApiV1Helper::readGroupStructure($groupId) === null) {
@@ -317,7 +328,7 @@ if (!function_exists('remove_acpt_meta_fields')) {
                 return new WP_Error('acpt_definition_not_in_group', 'A field or box does not belong to this group.', ['ids' => $foreign]);
             }
 
-            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds);
+            $valuesDeleted = PublicApiV1Helper::deleteFields($fieldIds, PublicApiV1Helper::keepsValues($options));
             $boxesRemoved = 0;
             $keptBoxes = [];
 
@@ -531,6 +542,34 @@ if (!function_exists('acpt_meta_group_exists')) {
     }
 }
 
+if (!function_exists('find_acpt_meta_group_id')) {
+    /**
+     * Read only. The id of the meta group save_acpt_meta_group_definition() would refuse this
+     * name for (acpt_group_name_taken), else null. The same lookup as acpt_meta_group_exists(),
+     * so find_acpt_meta_group_id($name) !== null exactly when acpt_meta_group_exists($name).
+     *
+     * @param string $name
+     * @return string|null|WP_Error WP_Error code: acpt_db_error
+     */
+    function find_acpt_meta_group_id(string $name)
+    {
+        global $wpdb;
+
+        if (!PublicApiV1Helper::isValidName($name)) {
+            return null;
+        }
+
+        $table = ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP);
+        $id = $wpdb->get_var($wpdb->prepare("SELECT `id` FROM `{$table}` WHERE group_name = %s ORDER BY `id` ASC LIMIT 1", $name));
+
+        if ($wpdb->last_error !== '') {
+            return new WP_Error('acpt_db_error', 'The meta group could not be read.');
+        }
+
+        return $id === null ? null : (string)$id;
+    }
+}
+
 if (!function_exists('bulk_save_acpt_meta_field_values')) {
     /**
      * @param array<int, mixed>    $rows
@@ -723,6 +762,64 @@ if (!function_exists('get_acpt_field_storage_keys')) {
         }
 
         return $fields[$fieldId]['storage_keys'];
+    }
+}
+
+if (!function_exists('get_acpt_storage_keys_in_use')) {
+    /**
+     * Read only. Every storage key (main key and sidecars) of every top level field of every
+     * meta group whose post type locations include one of these post types: one row per key
+     * and matching post type. An empty input answers [].
+     *
+     * @param array<int, string> $postTypes
+     * @return list<array{key: string, post_type: string, group_id: string, group_name: string, field_id: string}>|WP_Error
+     *         WP_Error code: acpt_db_error
+     */
+    function get_acpt_storage_keys_in_use(array $postTypes)
+    {
+        $postTypes = array_values(array_unique(array_filter($postTypes, 'is_string')));
+
+        if (empty($postTypes)) {
+            return [];
+        }
+
+        try {
+            $matching = [];
+
+            foreach (PublicApiV1Helper::groupPostTypes() as $groupId => $groupPostTypes) {
+                $shared = array_values(array_intersect($groupPostTypes, $postTypes));
+
+                if (!empty($shared)) {
+                    $matching[(string)$groupId] = $shared;
+                }
+            }
+
+            $fieldGroups = PublicApiV1Helper::topLevelFieldsOfGroups(array_keys($matching));
+            $names = PublicApiV1Helper::groupNames(array_keys($matching));
+            $fields = PublicApiV1Helper::loadFields(array_map('strval', array_keys($fieldGroups)));
+            $uses = [];
+
+            foreach ($fieldGroups as $fieldId => $groupId) {
+                $fieldId = (string)$fieldId;
+                $groupId = (string)$groupId;
+
+                if (!isset($fields[$fieldId], $names[$groupId])) {
+                    continue;
+                }
+
+                foreach ($matching[$groupId] as $postType) {
+                    foreach ($fields[$fieldId]['storage_keys'] as $key) {
+                        $uses[] = ['key' => $key, 'post_type' => $postType, 'group_id' => $groupId, 'group_name' => $names[$groupId], 'field_id' => $fieldId];
+                    }
+                }
+            }
+
+            return $uses;
+        } catch (\Throwable $exception) {
+            do_action("acpt/error", $exception);
+
+            return new WP_Error('acpt_db_error', 'The storage keys could not be read.');
+        }
     }
 }
 

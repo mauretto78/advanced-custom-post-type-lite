@@ -30,7 +30,7 @@ class SelectOptionObject extends AbstractValueObject implements \JsonSerializabl
     /**
      * Populates the object properties from the given array.
      *
-     * @param array<string, mixed> $array An associative array containing data with keys 'key' and 'value'.
+     * @param array<string, mixed> $array An associative array with the keys 'label', 'value' and 'isDefault'.
      *
      * @return void
      */

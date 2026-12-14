@@ -22,12 +22,6 @@ class UserMetaShortcode extends AbstractACPTShortcode
             return '';
         }
 
-        $uid = isset($atts['uid']) ? $atts['uid'] : get_current_user_id();
-
-        if (!$uid) {
-            return '';
-        }
-
         return $this->renderShortcode($uid, MetaTypes::USER, null, $atts) ?? '';
     }
 }

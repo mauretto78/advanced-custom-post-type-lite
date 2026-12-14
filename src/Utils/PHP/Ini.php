@@ -17,11 +17,7 @@ class Ini
 
         $read = parse_ini_file($file, true);
 
-        if (is_array($read)) {
-            return $read;
-        }
-
-        return null;
+        return is_array($read) ? $read : null;
     }
 
     /**
@@ -37,14 +33,24 @@ class Ini
             if (is_array($val)) {
                 $res[] = "[$key]";
                 foreach ($val as $skey => $sval) {
-                    $res[] = "$skey = ".(is_numeric($sval) ? $sval : '"'.$sval.'"');
+                    $res[] = self::line($skey, $sval);
                 }
             } else {
-                $res[] = "$key = ".(is_numeric($val) ? $val : '"'.$val.'"');
+                $res[] = self::line($key, $val);
             }
         }
 
         self::safeFileRewrite($file, implode("\r\n", $res));
+    }
+
+    /**
+     * @param int|string $key
+     * @param mixed $value
+     * @return string
+     */
+    private static function line($key, $value)
+    {
+        return "$key = ".(is_numeric($value) ? $value : '"'.$value.'"');
     }
 
     /**

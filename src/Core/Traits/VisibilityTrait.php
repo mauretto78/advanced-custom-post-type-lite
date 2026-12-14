@@ -73,6 +73,8 @@ trait VisibilityTrait
             $restRouteParams = explode("/", $restRoute);
         }
 
+        $restRouteCount = Arrays::count($restRouteParams);
+
         // review only belongTo (get all fields belonging to CPT, TAXONOMY, or OPTION PAGES)
         if ($find === null) {
             $allowed = [
@@ -139,8 +141,6 @@ trait VisibilityTrait
                 $find = $model->getFind();
                 $operator = $model->getOperator();
 
-
-
                 switch ($belongsTo) {
 
                     case MetaTypes::CUSTOM_POST_TYPE:
@@ -176,30 +176,8 @@ trait VisibilityTrait
                         if ($hasPostContext && $post instanceof \WP_Post) {
                             $terms = Terms::getForPostId($post->ID);
 
-                            if (!empty($terms)) {
-                                $isNegative = in_array($operator, [Operator::NOT_EQUALS, Operator::NOT_IN]);
-
-                                if ($isNegative) {
-                                    // All terms must satisfy the condition (none equals the excluded value)
-                                    $allPass = true;
-                                    foreach ($terms as $term) {
-                                        if (!$this->reviewCondition($term->term_taxonomy_id, $operator, $find)) {
-                                            $allPass = false;
-                                            break;
-                                        }
-                                    }
-                                    if ($allPass) {
-                                        $matches++;
-                                    }
-                                } else {
-                                    // Any matching term is sufficient
-                                    foreach ($terms as $term) {
-                                        if ($this->reviewCondition($term->term_taxonomy_id, $operator, $find)) {
-                                            $matches++;
-                                            break;
-                                        }
-                                    }
-                                }
+                            if (!empty($terms) && $this->reviewTerms($terms, $operator, $find)) {
+                                $matches++;
                             }
                         }
 
@@ -260,11 +238,7 @@ trait VisibilityTrait
                         break;
                     case MetaTypes::COMMENT:
 
-                        $commentPages = [
-                            'comment.php',
-                        ];
-
-                        if (in_array($pagenow, $commentPages)) {
+                        if ($pagenow === 'comment.php') {
                             $matches++;
                         }
 
@@ -285,8 +259,8 @@ trait VisibilityTrait
                         // REST API requests
                         // Example: /wp-json/wp/v2/users/1
                         // /?rest_route=/wp/v2/users/1
-                        if (Arrays::count($restRouteParams) >= 4) {
-                            if ($restRouteParams[Arrays::count($restRouteParams)-2] === 'users' || $restRouteParams[Arrays::count($restRouteParams)-1] === 'users') {
+                        if ($restRouteCount >= 4) {
+                            if ($restRouteParams[$restRouteCount-2] === 'users' || $restRouteParams[$restRouteCount-1] === 'users') {
                                 $matches++;
                             }
                         }
@@ -310,14 +284,9 @@ trait VisibilityTrait
                         // REST API requests. Example:
                         // /wp-json/wp/v2/users/1
                         // /?rest_route=/wp/v2/users/1
-                        if (Arrays::count($restRouteParams) >= 4) {
-                            $type = $restRouteParams[Arrays::count($restRouteParams)-2];
-                            $lastPart = $restRouteParams[Arrays::count($restRouteParams)-1];
-
-                            if ($type === 'users') {
-                                if ($this->reviewCondition($lastPart, $operator, $find)) {
-                                    $matches++;
-                                }
+                        if ($restRouteCount >= 4 && $restRouteParams[$restRouteCount-2] === 'users') {
+                            if ($this->reviewCondition($restRouteParams[$restRouteCount-1], $operator, $find)) {
+                                $matches++;
                             }
                         }
 
@@ -379,6 +348,29 @@ trait VisibilityTrait
     }
 
     /**
+     * A post term rule: a negative operator (NOT_EQUALS, NOT_IN) must hold for every term
+     * (none equals the excluded value), a positive one for any term.
+     *
+     * @param array<mixed> $terms
+     * @param string|null $operator
+     * @param mixed $find
+     *
+     * @return bool
+     */
+    private function reviewTerms(array $terms, ?string $operator, $find): bool
+    {
+        $isNegative = in_array($operator, [Operator::NOT_EQUALS, Operator::NOT_IN]);
+
+        foreach ($terms as $term) {
+            if ($this->reviewCondition($term->term_taxonomy_id, $operator, $find) !== $isNegative) {
+                return !$isNegative;
+            }
+        }
+
+        return $isNegative;
+    }
+
+    /**
      * @param int|string $find
      * @param string|null $operator
      * @param mixed $check
@@ -393,48 +385,24 @@ trait VisibilityTrait
 
         switch ($operator) {
             case Operator::EQUALS:
-                if ($find == $check) {
-                    return true;
-                }
-
-                break;
+                return $find == $check;
 
             case Operator::NOT_EQUALS:
-                if ($find != $check) {
-                    return true;
-                }
-
-                break;
+                return $find != $check;
 
             case Operator::IN:
                 if (is_array($check)) {
-                    if (in_array($find, $check)) {
-                        return true;
-                    }
-                } elseif (is_string($find) && is_string($check)) {
-                    $check = Strings::matches($find, $check);
-
-                    if (Arrays::count($check) > 0) {
-                        return true;
-                    }
+                    return in_array($find, $check);
                 }
 
-                break;
+                return is_string($find) && is_string($check) && Arrays::count(Strings::matches($find, $check)) > 0;
 
             case Operator::NOT_IN:
                 if (is_array($check)) {
-                    if (!in_array($find, $check)) {
-                        return true;
-                    }
-                } elseif (is_string($find) && is_string($check)) {
-                    $check = Strings::matches($find, $check);
-
-                    if (empty($check)) {
-                        return true;
-                    }
+                    return !in_array($find, $check);
                 }
 
-                break;
+                return is_string($find) && is_string($check) && empty(Strings::matches($find, $check));
         }
 
         return false;

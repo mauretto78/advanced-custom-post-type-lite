@@ -5,6 +5,7 @@ import {alphanumericallyValid} from "../../../utils/validation.jsx";
 import useMetaFieldNameValidator from "../../../hooks/useMetaFieldNameValidator.jsx";
 import useTranslation from "../../../hooks/useTranslation.jsx";
 import {metaFieldProps} from "../../../props/metaProps.js";
+import {hasUntouchedNewName, NEW_FIELD_NAME} from "../../../utils/fields.jsx";
 
 /**
  * Inline click-to-edit for a field's Label + Name, mirroring BasicTab's
@@ -24,6 +25,7 @@ const CanvasInlineFieldName = ({name, label, hasErrors, formId, boxIndex, fieldI
             label={label}
             hasErrors={hasErrors}
             primaryField="name"
+            untouched={hasUntouchedNewName(field, NEW_FIELD_NAME)}
             nameValidate={{alphanumericallyValid, checkIfNameIsValid}}
             labelPlaceholder={useTranslation("Field label")}
             namePlaceholder={useTranslation("Field slug")}

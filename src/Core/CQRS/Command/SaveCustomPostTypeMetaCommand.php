@@ -3,6 +3,7 @@
 namespace ACPT_Lite\Core\CQRS\Command;
 
 use ACPT_Lite\Constants\MetaTypes;
+use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Utils\PHP\Request;
 
 class SaveCustomPostTypeMetaCommand extends AbstractSaveMetaCommand implements CommandInterface
@@ -16,11 +17,6 @@ class SaveCustomPostTypeMetaCommand extends AbstractSaveMetaCommand implements C
      * @var array<int, mixed>
      */
     protected array $metaGroups;
-
-    /**
-     * @var int|null
-     */
-    protected ?int $WooCommerceLoopIndex = null;
 
     /**
      * SaveCustomPostTypeMetaCommand constructor.
@@ -47,21 +43,14 @@ class SaveCustomPostTypeMetaCommand extends AbstractSaveMetaCommand implements C
 
         foreach ($this->metaGroups as $metaGroup) {
 
-            foreach ($metaGroup->getBoxes() as $boxModel) {
-                foreach ($boxModel->getFields() as $fieldModel) {
-                    if ($this->hasField($fieldModel) && !$this->isBlankBulkEditField($fieldModel)) {
-                        $fieldModel->setBelongsToLabel(MetaTypes::CUSTOM_POST_TYPE);
-                        $fieldModel->setFindLabel(get_post_type($this->postId));
-                        $elementId = $this->postId;
+            $fieldEntries = array_merge($fieldEntries, $this->groupFieldEntries($metaGroup, MetaTypes::CUSTOM_POST_TYPE, function (MetaFieldModel $fieldModel) {
+                // a missing post (false) is the '' the string parameter always turned it into
+                $fieldModel->setFindLabel((string)get_post_type($this->postId));
 
-                        $fieldEntries[] = [
-                            'field'     => $fieldModel,
-                            'elementId' => $elementId,
-                            'belongsTo' => MetaTypes::CUSTOM_POST_TYPE,
-                        ];
-                    }
-                }
-            }
+                return $this->postId;
+            }, function (MetaFieldModel $fieldModel) {
+                return $this->isBlankBulkEditField($fieldModel);
+            }));
         }
 
         $this->validateAndSaveFields($fieldEntries);

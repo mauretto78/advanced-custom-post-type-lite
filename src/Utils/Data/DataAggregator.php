@@ -23,17 +23,10 @@ class DataAggregator
             return [];
         }
 
-        $dataToRender = [];
         $keys = array_keys($data);
+        $firstElement = $data[$keys[0]];
 
-        $firstKey = $keys[0];
-        $firstElement = $data[$firstKey];
-
-        if (empty($firstElement)) {
-            return [];
-        }
-
-        if (!is_array($firstElement)) {
+        if (empty($firstElement) || !is_array($firstElement)) {
             return [];
         }
 
@@ -43,15 +36,17 @@ class DataAggregator
             return is_numeric($key);
         });
 
-        for ($i=0; $i < Arrays::count($filteredFirstElement); $i++) {
+        $dataToRender = [];
+
+        for ($i = 0; $i < Arrays::count($filteredFirstElement); $i++) {
             $element = [];
 
-            foreach (array_keys($data) as $index => $key) {
+            foreach ($keys as $key) {
                 $el = [
-                        'key' => $key,
-                        'type' => isset($data[$key][$i]['type']) ? $data[$key][$i]['type'] : null,
-                        'value' => isset($data[$key][$i]['value']) ? $data[$key][$i]['value'] : null,
-                    ];
+                    'key' => $key,
+                    'type' => $data[$key][$i]['type'] ?? null,
+                    'value' => $data[$key][$i]['value'] ?? null,
+                ];
 
                 // Add extra data here
                 foreach (ExtraFields::ALLOWED_VALUES as $e) {

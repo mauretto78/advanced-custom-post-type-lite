@@ -21,21 +21,14 @@ class WPAttachmentFactory
             return WPAttachment::fromUrl($value);
         }
 
-        if (!is_array($value)) {
+        if (!is_array($value) || !isset($value['url'])) {
             return new WPAttachment();
         }
 
-        if (!isset($value['url'])) {
-            return new WPAttachment();
+        if (!empty($value['attachment_id'])) {
+            return WPAttachment::fromId($value['attachment_id']);
         }
 
-        $url = $value['url'];
-        $attachmentId = $value['attachment_id'] ?? null;
-
-        if (!empty($attachmentId)) {
-            return WPAttachment::fromId($attachmentId);
-        }
-
-        return WPAttachment::fromUrl($url);
+        return WPAttachment::fromUrl($value['url']);
     }
 }

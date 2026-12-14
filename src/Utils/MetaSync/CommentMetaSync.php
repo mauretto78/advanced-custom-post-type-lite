@@ -2,7 +2,6 @@
 
 namespace ACPT_Lite\Utils\MetaSync;
 
-use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
@@ -22,12 +21,10 @@ class CommentMetaSync extends AbstractMetaSync
      */
     public static function syncBox(MetaBoxModel $metaBoxModel, ?string $find = null): void
     {
-        if ($oldBox = self::getMetaBoxData($metaBoxModel)) {
-            $rename = self::renameBoxKeys('cm.meta_key', $metaBoxModel->getId(), (string)$oldBox->meta_box_name, $metaBoxModel->getName(), '');
+        $rename = self::boxRename('cm.meta_key', $metaBoxModel);
 
-            if ($rename !== null) {
-                self::updateBoxPostMeta($rename, []);
-            }
+        if ($rename !== null) {
+            self::updateBoxPostMeta($rename, []);
         }
     }
 
@@ -73,45 +70,35 @@ class CommentMetaSync extends AbstractMetaSync
      */
     private static function updateNestedPostMetaWhenFieldNameChanges(MetaFieldModel $fieldModel): void
     {
-        if ($oldField = self::getMetaFieldData($fieldModel)) {
-            if ($parentField = self::getParentMetaFieldData($fieldModel)) {
-                global $wpdb;
+        $keys = self::nestedFieldKeys($fieldModel);
 
-                // old parent key
-                $parentBoxName = $parentField->meta_box_name;
-                $parentFieldName = $parentField->field_name;
-                $parentKey = Strings::toDBFormat($parentBoxName).'_'.Strings::toDBFormat($parentFieldName);
+        if ($keys !== null) {
+            global $wpdb;
 
-                // old key
-                $fieldName = $oldField->field_name;
-                $oldKey = Strings::toDBFormat($fieldName);
+            [$parentKey, $oldKey, $newKey] = $keys;
 
-                // new key
-                $newKey = Strings::toDBFormat($fieldModel->getName());
-
-                $query = "
+            $query = "
                     SELECT * FROM `{$wpdb->prefix}commentmeta` cm 
                     WHERE cm.meta_key=%s 
                 ";
-                $results = ACPT_Lite_DB::getResults($query, [$parentKey], 7200, null, true);
+            $results = ACPT_Lite_DB::getResults($query, [$parentKey], 7200, null, true);
 
-                foreach ($results as $result) {
-                    $oldMetaValue = Serializer::unserialize($result->meta_value);
+            foreach ($results as $result) {
+                $oldMetaValue = Serializer::unserialize($result->meta_value);
 
-                    // key update
-                    if ($newKey !== $oldKey) {
-                        $oldMetaValue[$newKey] = $oldMetaValue[$oldKey];
-                        unset($oldMetaValue[$oldKey]);
+                // key update
+                if ($newKey !== $oldKey) {
+                    $oldMetaValue[$newKey] = $oldMetaValue[$oldKey];
+                    unset($oldMetaValue[$oldKey]);
 
-                        $metaValue = serialize($oldMetaValue);
+                    $metaValue = serialize($oldMetaValue);
 
-                        $sql = "
+                    $sql = "
                             UPDATE `{$wpdb->prefix}commentmeta` cm 
 			                SET cm.meta_key=%s 
 			                WHERE cm.meta_key=%s
                         ";
-                        ACPT_Lite_DB::executeQueryOrThrowException($sql, [$metaValue, $parentKey]);
-                    }
+                    ACPT_Lite_DB::executeQueryOrThrowException($sql, [$metaValue, $parentKey]);
                 }
             }
         }
@@ -140,25 +127,7 @@ class CommentMetaSync extends AbstractMetaSync
 
             // key update
             if ($newKey !== $oldKey) {
-
-                // blocks
-                if (isset($oldMetaValue['blocks']) && is_array($oldMetaValue['blocks'])) {
-                    foreach ($oldMetaValue['blocks'] as $blockIndex => $block) {
-                        foreach ($block as $blockName => $blockValues) {
-                            foreach ($blockValues as $fieldName => $fieldValues) {
-                                if ($fieldName === $oldKey) {
-                                    $oldMetaValue['blocks'][$blockIndex][$blockName][$newKey] = $oldMetaValue['blocks'][$blockIndex][$blockName][$oldKey];
-                                    unset($oldMetaValue['blocks'][$blockIndex][$blockName][$oldKey]);
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    $oldMetaValue[$newKey] = $oldMetaValue[$oldKey];
-                    unset($oldMetaValue[$oldKey]);
-                }
-
-                $metaValue = serialize($oldMetaValue);
+                $metaValue = serialize(self::renameNestedKey($oldMetaValue, $oldKey, $newKey));
 
                 $sql = "
 					UPDATE `{$wpdb->prefix}commentmeta` cm 
@@ -178,16 +147,10 @@ class CommentMetaSync extends AbstractMetaSync
      */
     private static function updatePostMetaWhenFieldNameChanges(MetaFieldModel $fieldModel): void
     {
-        if ($oldField = self::getMetaFieldData($fieldModel)) {
+        $keys = self::fieldKeys($fieldModel);
 
-            // old key
-            $boxName = $oldField->meta_box_name;
-            $fieldName = $oldField->field_name;
-            $oldKey = Strings::toDBFormat($boxName).'_'.Strings::toDBFormat($fieldName);
-
-            // new key
-            $newKey = $fieldModel->getDbName();
-
+        if ($keys !== null) {
+            [$oldKey, $newKey] = $keys;
             self::updateFieldPostMeta($newKey, $oldKey);
         }
     }

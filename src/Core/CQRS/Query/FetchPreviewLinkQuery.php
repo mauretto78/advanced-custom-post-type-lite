@@ -67,11 +67,7 @@ class FetchPreviewLinkQuery implements QueryInterface
 
             $link = get_the_permalink((int)$id);
 
-            if ($link === false) {
-                return '';
-            }
-
-            return $link;
+            return $link === false ? '' : $link;
         }
 
         if ($belongsTo === MetaTypes::CUSTOM_POST_TYPE) {
@@ -82,11 +78,7 @@ class FetchPreviewLinkQuery implements QueryInterface
                 $archiveLink = get_post_type_archive_link($find);
             }
 
-            if ($archiveLink === false) {
-                return '';
-            }
-
-            return $archiveLink;
+            return $archiveLink === false ? '' : $archiveLink;
         }
 
         if ($belongsTo === MetaTypes::TAXONOMY) {

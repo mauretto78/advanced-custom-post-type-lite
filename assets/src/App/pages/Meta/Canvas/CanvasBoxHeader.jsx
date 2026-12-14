@@ -8,7 +8,7 @@ import DeleteMetaBoxModal from "../Modal/DeleteMetaBoxModal.jsx";
 import useTranslation from "../../../hooks/useTranslation.jsx";
 import {fieldTypes} from "../../../constants/fields.jsx";
 import useWatchedFieldValue from "../../../hooks/useWatchedFieldValue.jsx";
-import {createField} from "../../../utils/fields.jsx";
+import {createField, hasUntouchedNewName, NEW_BOX_NAME} from "../../../utils/fields.jsx";
 import {cloneBox} from "../../../utils/cloners.jsx";
 import {useFieldArray, useFormContext, useWatch} from "react-hook-form";
 import Tooltip from "../../../components/Tooltip/index.jsx";
@@ -102,6 +102,7 @@ const CanvasBoxHeader = ({box, boxIndex, listeners, attributes, isActive, hasErr
                     name={boxName}
                     label={boxLabel}
                     primaryField="label"
+                    untouched={hasUntouchedNewName({...box, name: boxName}, NEW_BOX_NAME)}
                     hasErrors={hasErrors}
                     nameValidate={{alphanumericallyValid, checkIfNameIsValid}}
                     labelPlaceholder={useTranslation("Box label")}

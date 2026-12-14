@@ -5,6 +5,11 @@ namespace ACPT_Lite\Utils\PHP;
 class Sluggify
 {
     /**
+     * @var \Transliterator|null
+     */
+    private static $transliterator;
+
+    /**
      * Sanitize a string
      *
      * @param string $string
@@ -14,11 +19,7 @@ class Sluggify
      */
     public static function slug(string $string, int $maxLength = 0): string
     {
-        $result = '';
-
-        $result = strtolower($string);
-        $result = ltrim($result);
-        $result = rtrim($result);
+        $result = trim(strtolower($string));
         $result = str_replace(' ', '-', $result);
         $result = preg_replace('/[^a-z0-9_\-]/', '', $result);
 
@@ -31,7 +32,8 @@ class Sluggify
         }
 
         if (class_exists(\Transliterator::class)) {
-            $result = \Transliterator::create('Any-Latin; Latin-ASCII')->transliterate($result);
+            self::$transliterator = self::$transliterator ?? \Transliterator::create('Any-Latin; Latin-ASCII');
+            $result = self::$transliterator->transliterate($result);
         }
 
         if ($result === false) {

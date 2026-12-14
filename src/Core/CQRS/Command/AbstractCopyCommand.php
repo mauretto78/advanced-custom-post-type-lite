@@ -7,6 +7,7 @@ use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Core\Repository\MetaRepository;
+use ACPT_Lite\Utils\PHP\Arrays;
 
 abstract class AbstractCopyCommand
 {
@@ -22,20 +23,35 @@ abstract class AbstractCopyCommand
     {
         $names = MetaRepository::getNames();
 
-        foreach ($names['boxes'] as $name) {
-            $this->metaNames['boxes'][] = $name['name'];
+        foreach (['boxes', 'fields', 'blocks', 'groups'] as $type) {
+            foreach ($names[$type] as $name) {
+                $this->metaNames[$type][] = $name['name'];
+            }
+        }
+    }
+
+    /**
+     * Sorts the copy after its new siblings or, with a position, right after that position,
+     * shifting (and saving) the siblings that follow it.
+     *
+     * @param mixed             $copy
+     * @param array<int, mixed> $siblings
+     * @param int|null          $position
+     * @param callable          $saveSibling
+     */
+    protected function placeCopy($copy, array $siblings, ?int $position, callable $saveSibling): void
+    {
+        $copy->changeSort(Arrays::count($siblings)+1);
+
+        if ($position === null) {
+            return;
         }
 
-        foreach ($names['fields'] as $name) {
-            $this->metaNames['fields'][] = $name['name'];
-        }
+        $copy->changeSort($position+1);
 
-        foreach ($names['blocks'] as $name) {
-            $this->metaNames['blocks'][] = $name['name'];
-        }
-
-        foreach ($names['groups'] as $name) {
-            $this->metaNames['groups'][] = $name['name'];
+        foreach ($siblings as $sort => $sibling) {
+            $sibling->changeSort(($sort > $position) ? $sort+1 : $sort);
+            $saveSibling($sibling);
         }
     }
 

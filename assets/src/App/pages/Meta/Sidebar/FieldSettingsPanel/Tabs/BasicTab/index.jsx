@@ -8,7 +8,7 @@ import { fieldHasOptions, fieldIsRelational, fieldsList } from "../../../../../.
 import {useFormContext, useWatch} from "react-hook-form";
 import MetaOptionList from "./MetaOptionList";
 import Select from "../../../../../../components/Forms/Select";
-import {fieldNestingLevel} from "../../../../../../utils/fields";
+import {fieldNestingLevel, hasUntouchedNewName, NEW_FIELD_NAME} from "../../../../../../utils/fields";
 import {useDispatch, useSelector} from "react-redux";
 import {slugify, transliterate} from "transliteration";
 import {debounce} from "../../../../../../utils/debounce";
@@ -30,7 +30,7 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
     // already customized away from what auto-slug would generate -- so
     // reopening an existing field to tweak its label can't silently wipe an
     // intentional custom slug.
-    const [autoSlug, setAutoSlug] = useState(() => !field.name || field.name === slugify(transliterate(field.label ?? '')));
+    const [autoSlug, setAutoSlug] = useState(() => !field.name || field.name === slugify(transliterate(field.label ?? '')) || hasUntouchedNewName(field, NEW_FIELD_NAME));
 
     // manage form state
     const { register, control, formState: {errors}, resetField, reset, setValue, setError, clearErrors } = useFormContext();

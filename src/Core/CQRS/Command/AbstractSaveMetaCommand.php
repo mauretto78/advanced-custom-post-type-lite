@@ -5,6 +5,7 @@ namespace ACPT_Lite\Core\CQRS\Command;
 use ACPT_Lite\Constants\Cookies;
 use ACPT_Lite\Constants\ExtraFields;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
+use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Core\Validators\MetaDataValidator;
 use ACPT_Lite\Utils\Data\Meta;
 use ACPT_Lite\Utils\Data\Sanitizer;
@@ -24,6 +25,11 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
     ];
 
     /**
+     * Canonical storage format of the date types (Date range: each of its two dates).
+     */
+    private const CANONICAL_DATE_FORMATS = [];
+
+    /**
      * @var Request
      */
     protected Request $request;
@@ -37,6 +43,13 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
      * @var array<string, mixed>|null
      */
     protected ?array $files;
+
+    /**
+     * Set by the WooCommerce product variation loop: the submitted keys carry its index.
+     *
+     * @var int|null
+     */
+    protected ?int $WooCommerceLoopIndex = null;
 
     /**
      * AbstractSaveMetaCommand constructor.
@@ -59,7 +72,24 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
         }
 
         $this->files = $request->files();
-        ;
+    }
+
+    /**
+     * The request key of a field: its db name, suffixed with the WooCommerce loop index.
+     *
+     * @param MetaFieldModel $fieldModel
+     *
+     * @return string
+     */
+    private function submittedKey(MetaFieldModel $fieldModel): string
+    {
+        $key = $fieldModel->getDbName();
+
+        if ($this->WooCommerceLoopIndex !== null) {
+            $key .= "_" . $this->WooCommerceLoopIndex;
+        }
+
+        return $key;
     }
 
     /**
@@ -69,19 +99,47 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
      */
     protected function hasField(MetaFieldModel $fieldModel): bool
     {
-        $key = $fieldModel->getDbName();
-
-        // @phpstan-ignore-next-line notIdentical.alwaysTrue
-        if (isset($this->WooCommerceLoopIndex) && $this->WooCommerceLoopIndex !== null) {
-            $key .= "_" . $this->WooCommerceLoopIndex;
-        }
-
-        $key .= "_id";
+        $key = $this->submittedKey($fieldModel) . "_id";
 
         return (
             isset($this->data[$key]) &&
             $this->data[$key] === $fieldModel->getId()
         );
+    }
+
+    /**
+     * The validateAndSaveFields() entries for the submitted fields of a group: each field
+     * gets $belongsTo as its belongsTo label, then $prepare sets anything else it needs and
+     * returns the element id its value is saved to.
+     *
+     * @param MetaGroupModel $metaGroup
+     * @param string $belongsTo
+     * @param callable(MetaFieldModel): mixed $prepare
+     * @param (callable(MetaFieldModel): bool)|null $skip fields to leave out, besides those not submitted
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function groupFieldEntries(MetaGroupModel $metaGroup, string $belongsTo, callable $prepare, ?callable $skip = null): array
+    {
+        $fieldEntries = [];
+
+        foreach ($metaGroup->getBoxes() as $boxModel) {
+            foreach ($boxModel->getFields() as $fieldModel) {
+                if (!$this->hasField($fieldModel) || ($skip !== null && $skip($fieldModel))) {
+                    continue;
+                }
+
+                $fieldModel->setBelongsToLabel($belongsTo);
+
+                $fieldEntries[] = [
+                    'field'     => $fieldModel,
+                    'elementId' => $prepare($fieldModel),
+                    'belongsTo' => $belongsTo,
+                ];
+            }
+        }
+
+        return $fieldEntries;
     }
 
     /**
@@ -132,21 +190,15 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
      * Returns an array of error message strings (empty = valid).
      *
      * @param MetaFieldModel $fieldModel
-     * @param string|int     $elementId
      *
      * @return string[]
      */
-    protected function validateField(MetaFieldModel $fieldModel, $elementId): array
+    protected function validateField(MetaFieldModel $fieldModel): array
     {
         $errors    = [];
         $data      = $this->data;
         $fieldType = $fieldModel->getType();
-        $key       = $fieldModel->getDbName();
-
-        // @phpstan-ignore-next-line notIdentical.alwaysTrue
-        if (isset($this->WooCommerceLoopIndex) && $this->WooCommerceLoopIndex !== null) {
-            $key .= "_" . $this->WooCommerceLoopIndex;
-        }
+        $key       = $this->submittedKey($fieldModel);
 
         // File fields are validated at save time (tmp_name availability), skip here
         if (isset($this->files[$key])) {
@@ -186,15 +238,10 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
         $fieldType             = $fieldModel->getType();
         $allowHtml             = false;
         $allowDangerousContent = false;
-        $key                   = $idName;
+        $key                   = $this->submittedKey($fieldModel);
 
         if ($fieldModel->isAWooCommerceProductAttribute()) {
             $idName = $elementId;
-        }
-
-        // @phpstan-ignore-next-line notIdentical.alwaysTrue
-        if (isset($this->WooCommerceLoopIndex) && $this->WooCommerceLoopIndex !== null) {
-            $key .= "_" . $this->WooCommerceLoopIndex;
         }
 
         // Handle file uploads from comment forms
@@ -228,15 +275,8 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
             }
 
             // Date / time normalisation
-            if (
-                $fieldType === MetaFieldModel::DATE_TYPE
-            ) {
-                switch ($fieldType) {
-                    default:
-                        $defaultFormat = "Y-m-d";
-                        break;
-                }
-
+            if (in_array($fieldType, self::DATE_FIELD_TYPES, true)) {
+                $defaultFormat  = self::CANONICAL_DATE_FORMATS[$fieldType] ?? 'Y-m-d';
                 $format         = $data[$idName . "_format"] ?? $defaultFormat;
                 $dateTimeObject = \DateTime::createFromFormat($format, $value);
 
@@ -258,17 +298,39 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
                 $allowDangerousContent = $fieldModel->getAdvancedOption("allow_dangerous_content") ?? false;
             }
 
+            $dbValue = $this->convertMetaDataToDBFormat($value);
+
             Meta::save(
                 $elementId,
                 $belongsTo,
                 (string)$idName,
-                Sanitizer::toMetaStorage($fieldType, Sanitizer::sanitizeRawData($fieldType, $this->convertMetaDataToDBFormat($value), [
+                Sanitizer::toMetaStorage($fieldType, Sanitizer::sanitizeRawData($fieldType, $dbValue, [
                     'allow_dangerous_content' => $allowDangerousContent,
                     'allow_html' => $allowHtml,
                     'unslashed' => true,
                 ])),
                 false
             );
+
+            // Term fields: sync with post taxonomy
+            if ($this->syncsTaxonomy($fieldModel, $belongsTo)) {
+                $termValues = is_array($value) ? $value : [$value];
+                $taxonomies = [];
+
+                foreach ($termValues as $termId) {
+                    if (!empty($termId)) {
+                        $term = get_term($termId);
+
+                        if ($term instanceof \WP_Term) {
+                            $taxonomies[$term->taxonomy][] = (int) $term->term_id;
+                        }
+                    }
+                }
+
+                foreach ($taxonomies as $taxonomy => $terms) {
+                    wp_set_post_terms((int) $elementId, $terms, $taxonomy);
+                }
+            }
 
             // Extra fields
             foreach (ExtraFields::ALLOWED_VALUES as $extra) {
@@ -296,10 +358,32 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
                         Meta::save($elementId, $belongsTo, $idName . '_' . $extra, '');
                     }
                 }
+
+                // Blank synced taxonomy terms
+                if ($this->syncsTaxonomy($fieldModel, $belongsTo)) {
+                    foreach (get_post_taxonomies((int) $elementId) as $taxonomy) {
+                        wp_set_post_terms((int) $elementId, [], $taxonomy);
+                    }
+                }
             }
         }
 
         do_action("acpt/save_meta_field", $this, $fieldModel, $elementId, $belongsTo);
+    }
+
+    /**
+     * Whether a Term object field keeps the post's terms in sync with its value.
+     *
+     * @param MetaFieldModel $fieldModel
+     * @param string         $belongsTo
+     *
+     * @return bool
+     */
+    private function syncsTaxonomy(MetaFieldModel $fieldModel, string $belongsTo): bool
+    {
+        $fieldType = $fieldModel->getType();
+
+        return false;
     }
 
     /**
@@ -318,12 +402,7 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
         foreach ($fieldEntries as $entry) {
             /** @var MetaFieldModel $fieldModel */
             $fieldModel = $entry['field'];
-            $key        = $fieldModel->getDbName();
-
-            // @phpstan-ignore-next-line notIdentical.alwaysTrue
-            if (isset($this->WooCommerceLoopIndex) && $this->WooCommerceLoopIndex !== null) {
-                $key .= "_" . $this->WooCommerceLoopIndex;
-            }
+            $key        = $this->submittedKey($fieldModel);
 
             $liveData[] = [
                 'id'     => $key,
@@ -396,7 +475,7 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
             }
 
             try {
-                $fieldErrors = $this->validateField($entry['field'], $entry['elementId']);
+                $fieldErrors = $this->validateField($entry['field']);
             } catch (\Throwable $e) {
                 do_action("acpt/error", $e);
                 $fieldErrors = [$e->getMessage()];
@@ -436,28 +515,18 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
     /**
      * Store errors in a cookie and redirect back to the previous page.
      *
-     * @param array<string>|array<string, string[]> $messages
+     * @param string[] $messages
      *
      * @return void
      */
     protected function redirectWithErrors(array $messages): void
     {
-        foreach ($messages as $message) {
-            // @phpstan-ignore-next-line instanceof.alwaysFalse
-            if ($message instanceof \Exception) {
-                do_action("acpt/error", $message);
-            }
-        }
-
-        Cookie::set(Cookies::ACPT_ERRORS, array_map(static function ($field, $errors) {
-            // @phpstan-ignore-next-line function.impossibleType
-            $message = (is_array($errors)) ? $field . ': ' . implode(', ', $errors) : $errors;
-
+        Cookie::set(Cookies::ACPT_ERRORS, array_map(static function ($message): array {
             return [
                 'level'   => 'warning',
                 'message' => $message,
             ];
-        }, array_keys($messages), $messages));
+        }, array_values($messages)));
 
         wp_safe_redirect($this->request->httpReferer());
 
@@ -562,11 +631,7 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
      */
     private function toCanonicalDate(MetaFieldModel $fieldModel, string $fieldType, string $value): string
     {
-        switch ($fieldType) {
-            default:
-                $canonicalFormat = 'Y-m-d';
-                break;
-        }
+        $canonicalFormat = self::CANONICAL_DATE_FORMATS[$fieldType] ?? 'Y-m-d';
 
         if ($canonicalFormat !== null) {
             $dateTime = \DateTime::createFromFormat('!' . $canonicalFormat, $value);
@@ -659,8 +724,7 @@ abstract class AbstractSaveMetaCommand implements LogFormatInterface
             }
 
             // POST inside a block
-            // @phpstan-ignore-next-line function.alreadyNarrowedType
-            if ($fieldLabel !== 'blocks' || !is_array($fieldValue)) {
+            if ($fieldLabel !== 'blocks') {
                 continue;
             }
 

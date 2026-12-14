@@ -55,21 +55,41 @@ class FetchAllFindBelongsQuery implements QueryInterface
     }
 
     /**
+     * @param string[] $keys
+     * @return array<string, mixed>
+     */
+    private function nullValues(array $keys): array
+    {
+        return array_fill_keys($keys, [$this->nullValue()]);
+    }
+
+    /**
+     * The "Select" entry, then one option per item.
+     *
+     * @param iterable<mixed> $items
+     * @param callable        $toOption receives the item and its key
+     * @return array<int, mixed>
+     */
+    private function withNullValue(iterable $items, callable $toOption): array
+    {
+        $data = [$this->nullValue()];
+
+        foreach ($items as $key => $item) {
+            $data[] = $toOption($item, $key);
+        }
+
+        return $data;
+    }
+
+    /**
      * @return array<int, mixed>
      */
     private function mimeTypes(): array
     {
-        $data = [$this->nullValue()];
-        $mimeTypes = Files::getMimeType();
-
-        foreach ($mimeTypes as $mimeType) {
-            $data[]  = [
-                'value' => $mimeType,
-                'label' => $mimeType,
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue(Files::getMimeType(), fn ($mimeType) => [
+            'value' => $mimeType,
+            'label' => $mimeType,
+        ]);
     }
 
     /**
@@ -77,17 +97,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function pageTemplates(): array
     {
-        $data = [$this->nullValue()];
-        $templates = wp_get_theme()->get_page_templates();
-
-        foreach ($templates as $file => $template) {
-            $data[]  = [
-                'value' => $file,
-                'label' => $template,
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue(wp_get_theme()->get_page_templates(), fn ($template, $file) => [
+            'value' => $file,
+            'label' => $template,
+        ]);
     }
 
     /**
@@ -95,17 +108,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function postFormats(): array
     {
-        $data = [$this->nullValue()];
-        $formats = get_post_format_strings();
-
-        foreach ($formats as $slug => $label) {
-            $data[]  = [
-                'value' => $slug,
-                'label' => $label,
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue(get_post_format_strings(), fn ($label, $slug) => [
+            'value' => $slug,
+            'label' => $label,
+        ]);
     }
 
     /**
@@ -113,7 +119,6 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function categories(): array
     {
-        $data = [$this->nullValue()];
         $categories = get_categories([
             "orderby" => "name",
             "hide_empty" => false
@@ -123,14 +128,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
             return strtolower($a->name) <=> strtolower($b->name);
         });
 
-        foreach ($categories as $category) {
-            $data[]  = [
-                'value' => $category->term_id,
-                'label' => $category->name,
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue($categories, fn ($category) => [
+            'value' => $category->term_id,
+            'label' => $category->name,
+        ]);
     }
 
     /**
@@ -152,7 +153,6 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function users(): array
     {
-        $data = [$this->nullValue()];
         $users = get_users([
             'fields' => [
                 'ID',
@@ -164,15 +164,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
             return strtolower($a->display_name) <=> strtolower($b->display_name);
         });
 
-        /** @var \WP_User $user */
-        foreach ($users as $user) {
-            $data[]  = [
-                'value' => $user->ID,
-                'label' => $user->display_name,
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue($users, fn ($user) => [
+            'value' => $user->ID,
+            'label' => $user->display_name,
+        ]);
     }
 
     /**
@@ -198,20 +193,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function metaGroups(): array
     {
-        $data = [$this->nullValue()];
-
-        $metaGroups = MetaRepository::get([
-            'lazy' => true
+        return $this->withNullValue(MetaRepository::get(['lazy' => true]), fn ($metaGroup) => [
+            'value' => $metaGroup->getId(),
+            'label' => $metaGroup->getUIName(),
         ]);
-
-        foreach ($metaGroups as $metaGroup) {
-            $data[]  = [
-                'value' => $metaGroup->getId(),
-                'label' => $metaGroup->getUIName(),
-            ];
-        }
-
-        return $data;
     }
 
     /**
@@ -222,18 +207,10 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function metaFieldSlugs(): array
     {
-        $data = [$this->nullValue()];
-
-        $fields = MetaRepository::getFieldDBNames();
-
-        foreach ($fields as $field) {
-            $data[]  = [
-                'value' => $field['id'],
-                'label' => $field['box_name']."_".$field['field_name'],
-            ];
-        }
-
-        return $data;
+        return $this->withNullValue(MetaRepository::getFieldDBNames(), fn ($field) => [
+            'value' => $field['id'],
+            'label' => $field['box_name']."_".$field['field_name'],
+        ]);
     }
 
     /**
@@ -242,10 +219,7 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function productData(): array
     {
-        $data = [$this->nullValue()];
-        $data = apply_filters('add_woo_product_data_to_acpt_list', $data);
-
-        return $data;
+        return apply_filters('add_woo_product_data_to_acpt_list', [$this->nullValue()]);
     }
 
     /**
@@ -253,19 +227,15 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function taxonomies(): array
     {
+        $keys = [MetaTypes::TAXONOMY, BelongsTo::POST_TAX, BelongsTo::TERM_ID];
+
         try {
-            $data = [
-                MetaTypes::TAXONOMY => [$this->nullValue()],
-                BelongsTo::POST_TAX => [$this->nullValue()],
-                BelongsTo::TERM_ID => [$this->nullValue()],
-            ];
+            $data = $this->nullValues($keys);
 
             $taxonomies = get_taxonomies(['show_ui' => true], 'objects');
 
             // Add ACPT taxonomies
-            $acptTaxonomis = TaxonomyRepository::get([]);
-
-            foreach ($acptTaxonomis as $acptTaxonomy) {
+            foreach (TaxonomyRepository::get([]) as $acptTaxonomy) {
                 if (!taxonomy_exists($acptTaxonomy->getSlug())) {
                     $tax = new \WP_Taxonomy($acptTaxonomy->getSlug(), 'page');
                     $tax->label = $acptTaxonomy->getSlug();
@@ -284,7 +254,6 @@ class FetchAllFindBelongsQuery implements QueryInterface
                     'label' => Terms::formatTaxonomyLabel($taxonomy),
                 ];
 
-                $terms = [];
                 $queriedTerms = get_terms([
                     'taxonomy'   => $taxonomy->name,
                     'hide_empty' => false,
@@ -297,12 +266,14 @@ class FetchAllFindBelongsQuery implements QueryInterface
                     continue;
                 }
 
+                $terms = [];
+
                 foreach ($queriedTerms as $termId => $queriedTerm) {
                     // @phpstan-ignore-next-line function.alreadyNarrowedType
                     if (is_string($queriedTerm)) {
                         $terms[] = [
-                                'label' => $queriedTerm,
-                                'value' => $termId,
+                            'label' => $queriedTerm,
+                            'value' => $termId,
                         ];
                     }
                 }
@@ -323,11 +294,7 @@ class FetchAllFindBelongsQuery implements QueryInterface
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
 
-            return [
-                MetaTypes::TAXONOMY => [$this->nullValue()],
-                BelongsTo::POST_TAX => [$this->nullValue()],
-                BelongsTo::TERM_ID => [$this->nullValue()],
-            ];
+            return $this->nullValues($keys);
         }
     }
 
@@ -336,24 +303,20 @@ class FetchAllFindBelongsQuery implements QueryInterface
      */
     private function postTypes(): array
     {
+        $keys = [MetaTypes::CUSTOM_POST_TYPE, BelongsTo::PARENT_POST_ID, BelongsTo::POST_ID];
+
         try {
-            $data = [
-                MetaTypes::CUSTOM_POST_TYPE => [$this->nullValue()],
-                BelongsTo::PARENT_POST_ID => [$this->nullValue()],
-                BelongsTo::POST_ID => [$this->nullValue()],
-            ];
+            $data = $this->nullValues($keys);
 
             $customPostTypes = get_post_types([
-                    'public' => true,
+                'public' => true,
             ], 'objects');
 
             // Add other cpt to the list from integrations with third parts plugins
             $customPostTypes = apply_filters('add_cpt_to_acpt_list', $customPostTypes);
 
             // Add ACPT post types
-            $acptCustomPostTypes = CustomPostTypeRepository::get([]);
-
-            foreach ($acptCustomPostTypes as $acptCustomPostType) {
+            foreach (CustomPostTypeRepository::get([]) as $acptCustomPostType) {
                 if (!post_type_exists($acptCustomPostType->getName())) {
                     $postType = new \WP_Post_Type($acptCustomPostType->getName());
                     $postType->name = $acptCustomPostType->getName();
@@ -375,52 +338,43 @@ class FetchAllFindBelongsQuery implements QueryInterface
             });
 
             foreach ($customPostTypes as $customPostType) {
-                $toBeExcluded = [
-                    'attachment'
+                if ($customPostType->name === 'attachment') {
+                    continue;
+                }
+
+                $data[MetaTypes::CUSTOM_POST_TYPE][]  = [
+                    'value' => $customPostType->name,
+                    'label' => $customPostType->label,
                 ];
 
-                if (!in_array($customPostType->name, $toBeExcluded)) {
-                    $data[MetaTypes::CUSTOM_POST_TYPE][]  = [
-                        'value' => $customPostType->name,
-                        'label' => $customPostType->label,
+                $posts = [];
+                $parentPosts = [];
+
+                foreach (Posts::getPostsByTypeFromCache($customPostType->name) as $p) {
+                    $option = [
+                        'label' => $p->post_title ." (#".$p->ID.")",
+                        'value' => $p->ID,
                     ];
 
-                    $posts = [];
-                    $parentPosts = [];
-
-                    $postsFromCache = Posts::getPostsByTypeFromCache($customPostType->name);
-
-                    foreach ($postsFromCache as $p) {
-                        $id = $p->ID;
-                        $title = $p->post_title;
-                        $parent = $p->post_parent;
-
-                        if ($parent == 0) {
-                            $parentPosts[] = [
-                                'label' => $title ." (#".$id.")",
-                                'value' => $id,
-                            ];
-                        }
-
-                        $posts[] = [
-                            'label' => $title ." (#".$id.")",
-                            'value' => $id,
-                        ];
+                    if ($p->post_parent == 0) {
+                        $parentPosts[] = $option;
                     }
 
-                    if (!empty($parentPosts)) {
-                        $data[BelongsTo::PARENT_POST_ID][] = [
-                            'label' => $customPostType->name,
-                            'options' => $parentPosts
-                        ];
-                    }
+                    $posts[] = $option;
+                }
 
-                    if (!empty($posts)) {
-                        $data[BelongsTo::POST_ID][] = [
-                            'label' => $customPostType->name,
-                            'options' => $posts
-                        ];
-                    }
+                if (!empty($parentPosts)) {
+                    $data[BelongsTo::PARENT_POST_ID][] = [
+                        'label' => $customPostType->name,
+                        'options' => $parentPosts
+                    ];
+                }
+
+                if (!empty($posts)) {
+                    $data[BelongsTo::POST_ID][] = [
+                        'label' => $customPostType->name,
+                        'options' => $posts
+                    ];
                 }
             }
 
@@ -428,11 +382,7 @@ class FetchAllFindBelongsQuery implements QueryInterface
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
 
-            return [
-                MetaTypes::CUSTOM_POST_TYPE => [$this->nullValue()],
-                BelongsTo::PARENT_POST_ID => [$this->nullValue()],
-                BelongsTo::POST_ID => [$this->nullValue()],
-            ];
+            return $this->nullValues($keys);
         }
     }
 }

@@ -768,30 +768,7 @@ class PublicApiV1Helper
             $choices[$optionRow->meta_field_id][] = (string)$optionRow->option_value;
         }
 
-        // level 1: post type rules only ("=" or "in" a list of post types)
-        $postTypes = [];
-        $belongRows = $wpdb->get_results($wpdb->prepare(
-            "SELECT gb.group_id, bl.belongs, bl.operator, bl.find
-             FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG) . "` gb
-             JOIN `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_BELONG) . "` bl ON bl.id = gb.belong_id
-             WHERE gb.group_id IN (" . implode(',', array_fill(0, count($groupIds), '%s')) . ")",
-            $groupIds
-        ));
-
-        foreach ((array)$belongRows as $belongRow) {
-            /** @var \stdClass $belongRow */
-            if ($belongRow->belongs !== MetaTypes::CUSTOM_POST_TYPE || !is_string($belongRow->find)) {
-                continue;
-            }
-
-            if ($belongRow->operator === Operator::EQUALS) {
-                $postTypes[$belongRow->group_id][] = $belongRow->find;
-            } elseif ($belongRow->operator === Operator::IN) {
-                foreach (explode(',', $belongRow->find) as $postType) {
-                    $postTypes[$belongRow->group_id][] = trim($postType);
-                }
-            }
-        }
+        $postTypes = self::groupPostTypes($groupIds);
 
         $fields = [];
 
@@ -814,6 +791,108 @@ class PublicApiV1Helper
         }
 
         return $fields;
+    }
+
+    /**
+     * The post types each group belongs to, read straight from the database. Level 1
+     * knows post type rules only ("=" or "in" a list of post types); other rules are left out.
+     *
+     * @internal
+     * @param string[]|null $groupIds null reads every group
+     * @return array<string, list<string>> group id => post types, in rule order, without duplicates
+     * @throws \Exception on a database error
+     */
+    public static function groupPostTypes(?array $groupIds = null): array
+    {
+        global $wpdb;
+
+        if ($groupIds !== null && empty($groupIds)) {
+            return [];
+        }
+
+        $query = "SELECT gb.group_id, bl.belongs, bl.operator, bl.find
+             FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG) . "` gb
+             JOIN `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_BELONG) . "` bl ON bl.id = gb.belong_id";
+
+        if ($groupIds !== null) {
+            $query = $wpdb->prepare($query . " WHERE gb.group_id IN (" . implode(',', array_fill(0, count($groupIds), '%s')) . ")", array_values($groupIds));
+        }
+
+        $belongRows = $wpdb->get_results($query . " ORDER BY bl.sort ASC");
+
+        if (!is_array($belongRows) || $wpdb->last_error !== '') {
+            throw new \Exception('Group locations query failed: ' . $wpdb->last_error);
+        }
+
+        $postTypes = [];
+
+        foreach ($belongRows as $belongRow) {
+            /** @var \stdClass $belongRow */
+            if ($belongRow->belongs !== MetaTypes::CUSTOM_POST_TYPE || !is_string($belongRow->find)) {
+                continue;
+            }
+
+            $found = $belongRow->operator === Operator::EQUALS ? [$belongRow->find] : ($belongRow->operator === Operator::IN ? explode(',', $belongRow->find) : []);
+
+            foreach ($found as $postType) {
+                $postType = trim($postType);
+
+                if ($postType !== '' && !in_array($postType, $postTypes[(string)$belongRow->group_id] ?? [], true)) {
+                    $postTypes[(string)$belongRow->group_id][] = $postType;
+                }
+            }
+        }
+
+        return $postTypes;
+    }
+
+    /**
+     * The top level fields (no Repeater or Flexible children) of the groups, read straight
+     * from the database: field id => group id.
+     *
+     * @internal
+     * @param string[] $groupIds
+     * @return array<string, string>
+     * @throws \RuntimeException on a database error
+     */
+    public static function topLevelFieldsOfGroups(array $groupIds): array
+    {
+        if (empty($groupIds)) {
+            return [];
+        }
+
+        $rows = self::selectRows(
+            "SELECT f.`id`, b.`group_id` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` f
+             JOIN `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX) . "` b ON b.`id` = f.`meta_box_id`
+             WHERE b.`group_id` IN (" . implode(', ', array_fill(0, count($groupIds), '%s')) . ")
+             AND (f.`parent_id` IS NULL OR f.`parent_id` = '') AND (f.`block_id` IS NULL OR f.`block_id` = '')
+             ORDER BY b.`sort` ASC, f.`sort` ASC, f.`id` ASC",
+            array_map('strval', array_values($groupIds))
+        );
+
+        return array_column($rows, 'group_id', 'id');
+    }
+
+    /**
+     * Group id => group name, for the ids that exist, read straight from the database.
+     *
+     * @internal
+     * @param string[] $groupIds
+     * @return array<string, string>
+     * @throws \RuntimeException on a database error
+     */
+    public static function groupNames(array $groupIds): array
+    {
+        if (empty($groupIds)) {
+            return [];
+        }
+
+        $rows = self::selectRows(
+            "SELECT `id`, `group_name` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP) . "` WHERE `id` IN (" . implode(', ', array_fill(0, count($groupIds), '%s')) . ")",
+            array_map('strval', array_values($groupIds))
+        );
+
+        return array_map('strval', array_column($rows, 'group_name', 'id'));
     }
 
     /**
@@ -1071,15 +1150,29 @@ class PublicApiV1Helper
     }
 
     /**
-     * Deletes fields with everything that hangs on them, and every post meta row under
-     * any storage key of the given fields. No transaction, no hooks, no cache work: the caller owns all three.
+     * Whether a remove function's options ask to keep every post meta row: `values: 'none'`.
+     *
+     * @internal
+     * @param mixed $options
+     * @return bool
+     */
+    public static function keepsValues($options): bool
+    {
+        return is_array($options) && ($options['values'] ?? null) === 'none';
+    }
+
+    /**
+     * Deletes fields with everything that hangs on them and, unless $keepValues, every
+     * post meta row under any storage key of the given fields. No transaction, no hooks,
+     * no cache work: the caller owns all three.
      *
      * @internal
      * @param list<string> $fieldIds top level fields (their children go with them)
+     * @param bool $keepValues delete no post meta row (`values: 'none'`)
      * @return int how many post meta rows were deleted
      * @throws \Exception on a database error
      */
-    public static function deleteFields(array $fieldIds): int
+    public static function deleteFields(array $fieldIds, bool $keepValues = false): int
     {
         global $wpdb;
 
@@ -1090,7 +1183,8 @@ class PublicApiV1Helper
         $all = self::fieldTree($fieldIds);
         $keys = [];
 
-        foreach (self::loadFields($fieldIds) as $field) {
+        // The caller cleared exactly the rows it wrote (a key can be shared, so deleting by key would guess who owns a row)
+        foreach ($keepValues ? [] : self::loadFields($fieldIds) as $field) {
             foreach ($field['storage_keys'] as $key) {
                 $keys[$key] = true;
             }

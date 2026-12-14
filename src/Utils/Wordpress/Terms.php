@@ -129,7 +129,7 @@ class Terms
     {
         try {
             $terms = [];
-            $taxonomyParam = isset($args['taxonomy']) ? $args['taxonomy'] : null;
+            $taxonomyParam = $args['taxonomy'] ?? null;
             $taxonomies = get_taxonomies(['show_ui' => true], 'objects');
 
             if ($taxonomyParam !== null) {
@@ -141,7 +141,6 @@ class Terms
             usort($taxonomies, function (\WP_Taxonomy $a, \WP_Taxonomy $b) {
                 return strtolower($a->label) <=> strtolower($b->label);
             });
-
 
             $indentByDepth = !empty($args['hierarchical']);
 

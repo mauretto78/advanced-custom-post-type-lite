@@ -5,6 +5,7 @@ namespace ACPT_Lite\Core\Generators\Taxonomy;
 use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\CQRS\Query\FetchMetaGroupsQuery;
 use ACPT_Lite\Core\Generators\AbstractGenerator;
+use ACPT_Lite\Core\Helper\Fields;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Core\Models\Taxonomy\TaxonomyModel;
@@ -37,16 +38,8 @@ class TaxonomyAdminColumnsGenerator extends AbstractGenerator
 
         // add columns to show
         add_filter($manageEditAction, function ($columns) use ($metaGroups) {
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if ($metaBoxFieldModel->isShowInArchive()) {
-                            $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $value = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
-                            $columns[$key] = $value;
-                        }
-                    }
-                }
+            foreach (Fields::archiveFields($metaGroups) as [$key, $metaBoxModel, $metaBoxFieldModel]) {
+                $columns[$key] = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
             }
 
             return $columns;
@@ -54,40 +47,20 @@ class TaxonomyAdminColumnsGenerator extends AbstractGenerator
 
         // display value on columns to show
         add_action($customColumnsAction, function ($content, $columnName, $termId) use ($metaGroups) {
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if ($metaBoxFieldModel->isShowInArchive()) {
-                            $boxName = Strings::toDBFormat($metaBoxModel->getName());
-                            $fieldName  = Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $key = $boxName.'_'.$fieldName;
+            foreach (Fields::archiveFields($metaGroups) as [$key, $metaBoxModel, $metaBoxFieldModel]) {
+                if ($key === $columnName) {
+                    $boxName = Strings::toDBFormat($metaBoxModel->getName());
+                    $fieldName = Strings::toDBFormat($metaBoxFieldModel->getName());
 
-                            if ($key === $columnName) {
-                                echo do_shortcode('[acpt_tax admin_view="true" preview="true" tid="'.$termId.'" box="'.Strings::esc_attr($boxName).'" field="'.Strings::esc_attr($fieldName).'"]');
-                            }
-                        }
-                    }
+                    echo do_shortcode('[acpt_tax admin_view="true" preview="true" tid="'.$termId.'" box="'.Strings::esc_attr($boxName).'" field="'.Strings::esc_attr($fieldName).'"]');
                 }
             }
         }, 10, 3);
 
         // add sortable columns
         add_filter($manageEditSortAction, function ($columns) use ($metaGroups) {
-            foreach ($metaGroups as $metaGroup) {
-                foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                    foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                        if (
-                            $metaBoxFieldModel->isShowInArchive() &&
-                            $metaBoxFieldModel->isFilterable() &&
-                            $metaBoxFieldModel->isFilterableInAdmin()
-                        ) {
-                            $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                            $value = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
-
-                            $columns[$key] = $value;
-                        }
-                    }
-                }
+            foreach (Fields::archiveFields($metaGroups, true) as [$key, $metaBoxModel, $metaBoxFieldModel]) {
+                $columns[$key] = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
             }
 
             return $columns;
@@ -179,25 +152,10 @@ class TaxonomyAdminColumnsGenerator extends AbstractGenerator
      */
     private static function generateQuickEditFields(array $metaGroups, string $columnName, ?int $termId = null): void
     {
-        foreach ($metaGroups as $metaGroup) {
-            foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                foreach ($metaBoxModel->getFields() as $metaBoxFieldModel) {
-                    if (
-                        $metaBoxFieldModel->isShowInArchive() &&
-                        $metaBoxFieldModel->isForQuickEdit() &&
-                        $metaBoxFieldModel->canBeQuickEdited()
-                    ) {
-                        $key = Strings::toDBFormat($metaBoxModel->getName()).'_'.Strings::toDBFormat($metaBoxFieldModel->getName());
-                        $key = esc_html($key);
-                        $label = Strings::toHumanReadableFormat($metaBoxFieldModel->getName());
-                        $value = "";
-
-                        if ($columnName === $key) {
-                            Nonce::field();
-                            echo self::generateQuickEditField($key, $label, $value, $metaBoxFieldModel);
-                        }
-                    }
-                }
+        foreach (Fields::quickEditFields($metaGroups) as [$key, $label, $metaBoxFieldModel]) {
+            if ($metaBoxFieldModel->isShowInArchive() && $columnName === $key) {
+                Nonce::field();
+                echo self::generateQuickEditField($key, $label, "", $metaBoxFieldModel);
             }
         }
     }

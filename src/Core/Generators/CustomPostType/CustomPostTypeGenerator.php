@@ -118,8 +118,7 @@ class CustomPostTypeGenerator extends AbstractGenerator
             // (WooCommerce product cpt does not need to be registered twice)
             if (Features::hasCPT()) {
                 if (!$this->isNative && !$this->isWooCommerce) {
-                    $n = ucwords($this->postTypeName);
-                    $n = str_replace("_", " ", $n);
+                    $n = $this->humanName();
 
                     // Fallback label text, used only when $this->postTypeArgs['labels'] is still
                     // empty below - prefer the user-facing singular (properly cased, whatever
@@ -162,7 +161,7 @@ class CustomPostTypeGenerator extends AbstractGenerator
                         $rewriteSlug = $this->postTypeArgs['front_url_prefix'];
                     }
 
-                    if (isset($this->postTypeArgs['rewrite']) && !empty($this->postTypeArgs['rewrite']) && !empty($rewriteSlug)) {
+                    if (!empty($this->postTypeArgs['rewrite']) && !empty($rewriteSlug)) {
                         $this->postTypeArgs['rewrite'] = [
                             'slug' => $rewriteSlug,
                         ];
@@ -312,7 +311,7 @@ class CustomPostTypeGenerator extends AbstractGenerator
      */
     public function reRegisterPostType(): void
     {
-        $postType = strtolower($this->postTypeName);
+        $postType = $this->postTypeName;
         $registered = get_post_type_object($postType);
 
         if (
@@ -459,8 +458,7 @@ class CustomPostTypeGenerator extends AbstractGenerator
      */
     private function translateMessage(string $key)
     {
-        $n = ucwords($this->postTypeName);
-        $n = str_replace("_", " ", $n);
+        $n = $this->humanName();
 
         $translations = [
             'view' => "View %s",
@@ -476,6 +474,16 @@ class CustomPostTypeGenerator extends AbstractGenerator
         }
 
         return __(str_replace("%s", $n, $translations[$key]), ACPT_LITE_PLUGIN_NAME);
+    }
+
+    /**
+     * The post type name for labels and messages: "my_books" -> "My books".
+     *
+     * @return string
+     */
+    private function humanName(): string
+    {
+        return str_replace("_", " ", ucwords($this->postTypeName));
     }
 
     /**

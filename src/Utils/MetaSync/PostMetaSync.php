@@ -2,7 +2,6 @@
 
 namespace ACPT_Lite\Utils\MetaSync;
 
-use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
@@ -18,12 +17,10 @@ class PostMetaSync extends AbstractMetaSync
      */
     public static function syncBox(MetaBoxModel $metaBoxModel, ?string $find = null)
     {
-        if ($oldBox = self::getMetaBoxData($metaBoxModel)) {
-            $rename = self::renameBoxKeys('pm.meta_key', $metaBoxModel->getId(), (string)$oldBox->meta_box_name, $metaBoxModel->getName(), '');
+        $rename = self::boxRename('pm.meta_key', $metaBoxModel);
 
-            if ($rename !== null) {
-                self::updateBoxPostMeta($rename, [$find]);
-            }
+        if ($rename !== null) {
+            self::updateBoxPostMeta($rename, [$find]);
         }
     }
 
@@ -70,23 +67,11 @@ class PostMetaSync extends AbstractMetaSync
      */
     private static function updateNestedPostMetaWhenFieldNameChanges(MetaFieldModel $fieldModel, $postType)
     {
-        if ($oldField = self::getMetaFieldData($fieldModel)) {
-            if ($parentField = self::getParentMetaFieldData($fieldModel)) {
+        $keys = self::nestedFieldKeys($fieldModel);
 
-                // old parent key
-                $parentBoxName = $parentField->meta_box_name;
-                $parentFieldName = $parentField->field_name;
-                $parentKey = Strings::toDBFormat($parentBoxName).'_'.Strings::toDBFormat($parentFieldName);
-
-                // old key
-                $fieldName = $oldField->field_name;
-                $oldKey = Strings::toDBFormat($fieldName);
-
-                // new key
-                $newKey = Strings::toDBFormat($fieldModel->getName());
-
-                self::updateNestedPostMetaData($parentKey, $oldKey, $newKey, $postType);
-            }
+        if ($keys !== null) {
+            [$parentKey, $oldKey, $newKey] = $keys;
+            self::updateNestedPostMetaData($parentKey, $oldKey, $newKey, $postType);
         }
     }
 
@@ -115,25 +100,7 @@ class PostMetaSync extends AbstractMetaSync
 
             // key update
             if ($newKey !== $oldKey) {
-
-                // blocks
-                if (isset($oldMetaValue['blocks']) && is_array($oldMetaValue['blocks'])) {
-                    foreach ($oldMetaValue['blocks'] as $blockIndex => $block) {
-                        foreach ($block as $blockName => $blockValues) {
-                            foreach ($blockValues as $fieldName => $fieldValues) {
-                                if ($fieldName === $oldKey) {
-                                    $oldMetaValue['blocks'][$blockIndex][$blockName][$newKey] = $oldMetaValue['blocks'][$blockIndex][$blockName][$oldKey];
-                                    unset($oldMetaValue['blocks'][$blockIndex][$blockName][$oldKey]);
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    $oldMetaValue[$newKey] = $oldMetaValue[$oldKey];
-                    unset($oldMetaValue[$oldKey]);
-                }
-
-                $metaValue = serialize($oldMetaValue);
+                $metaValue = serialize(self::renameNestedKey($oldMetaValue, $oldKey, $newKey));
 
                 $sql = "
                             UPDATE `{$wpdb->prefix}postmeta` pm 
@@ -155,16 +122,10 @@ class PostMetaSync extends AbstractMetaSync
      */
     private static function updatePostMetaWhenFieldNameChanges(MetaFieldModel $fieldModel, $postType)
     {
-        if ($oldField = self::getMetaFieldData($fieldModel)) {
+        $keys = self::fieldKeys($fieldModel);
 
-            // old key
-            $boxName = $oldField->meta_box_name;
-            $fieldName = $oldField->field_name;
-            $oldKey = Strings::toDBFormat($boxName).'_'.Strings::toDBFormat($fieldName);
-
-            // new key
-            $newKey = $fieldModel->getDbName();
-
+        if ($keys !== null) {
+            [$oldKey, $newKey] = $keys;
             self::updateFieldPostMeta($newKey, $oldKey, $postType);
         }
     }

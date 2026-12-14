@@ -6,6 +6,7 @@ use ACPT_Lite\Constants\ExtraFields;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
 use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
+use ACPT_Lite\Core\Repository\MetaRepository;
 use ACPT_Lite\Includes\ACPT_Lite_DB;
 use ACPT_Lite\Utils\PHP\Arrays;
 
@@ -34,11 +35,115 @@ abstract class AbstractMetaSync
     abstract public static function syncField(MetaFieldModel $fieldModel, ?string $find = null);
 
     /**
+     * The SET and WHERE that move a renamed box's values (see renameBoxKeys()), or null when the
+     * box isn't stored yet or keeps its key.
+     *
+     * @param string       $column    the key column, e.g. `pm.meta_key`
+     * @param MetaBoxModel $metaBoxModel
+     * @param string       $keyPrefix what comes before the box name in the key (option pages: `<menu slug>_`)
+     *
+     * @return array{set: string, where: string, args: array<int, string|int>}|null
+     * @throws \Exception
+     */
+    protected static function boxRename(string $column, MetaBoxModel $metaBoxModel, string $keyPrefix = ''): ?array
+    {
+        $oldBox = self::getMetaBoxData($metaBoxModel);
+
+        if (!$oldBox) {
+            return null;
+        }
+
+        return self::renameBoxKeys($column, $metaBoxModel->getId(), (string)$oldBox->meta_box_name, $metaBoxModel->getName(), $keyPrefix);
+    }
+
+    /**
+     * [old key, new key] of a top-level field: `<box>_<field>` as stored (pre-save), and
+     * getDbName() of the renamed model. Null when the field isn't stored yet.
+     *
+     * @param MetaFieldModel $fieldModel
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    protected static function fieldKeys(MetaFieldModel $fieldModel): ?array
+    {
+        $oldField = self::getMetaFieldData($fieldModel->getId());
+
+        if (!$oldField) {
+            return null;
+        }
+
+        return [
+            Strings::toDBFormat($oldField->meta_box_name).'_'.Strings::toDBFormat($oldField->field_name),
+            $fieldModel->getDbName(),
+        ];
+    }
+
+    /**
+     * [parent key, old key, new key] of a repeater's child: the stored `<box>_<field>` of the
+     * repeater, the child's stored name and its new name. Null when either isn't stored yet.
+     *
+     * @param MetaFieldModel $fieldModel
+     *
+     * @return array{0: string, 1: string, 2: string}|null
+     */
+    protected static function nestedFieldKeys(MetaFieldModel $fieldModel): ?array
+    {
+        $oldField = self::getMetaFieldData($fieldModel->getId());
+
+        if (!$oldField) {
+            return null;
+        }
+
+        $parentField = self::getMetaFieldData($fieldModel->getParentId());
+
+        if (!$parentField) {
+            return null;
+        }
+
+        return [
+            Strings::toDBFormat($parentField->meta_box_name).'_'.Strings::toDBFormat($parentField->field_name),
+            Strings::toDBFormat($oldField->field_name),
+            Strings::toDBFormat($fieldModel->getName()),
+        ];
+    }
+
+    /**
+     * A stored repeater or flexible value with one nested key renamed: in every block of a
+     * flexible value, otherwise at the top level.
+     *
+     * @param mixed  $value the unserialized value
+     * @param string $oldKey
+     * @param string $newKey
+     *
+     * @return mixed
+     */
+    protected static function renameNestedKey($value, string $oldKey, string $newKey)
+    {
+        if (isset($value['blocks']) && is_array($value['blocks'])) {
+            foreach ($value['blocks'] as $blockIndex => $block) {
+                foreach ($block as $blockName => $blockValues) {
+                    foreach ($blockValues as $fieldName => $fieldValues) {
+                        if ($fieldName === $oldKey) {
+                            $value['blocks'][$blockIndex][$blockName][$newKey] = $value['blocks'][$blockIndex][$blockName][$oldKey];
+                            unset($value['blocks'][$blockIndex][$blockName][$oldKey]);
+                        }
+                    }
+                }
+            }
+        } else {
+            $value[$newKey] = $value[$oldKey];
+            unset($value[$oldKey]);
+        }
+
+        return $value;
+    }
+
+    /**
      * @param MetaBoxModel $metaBoxModel
      *
      * @return mixed
      */
-    protected static function getMetaBoxData(MetaBoxModel $metaBoxModel)
+    private static function getMetaBoxData(MetaBoxModel $metaBoxModel)
     {
         // check if box already exists
         $query = "SELECT * FROM 
@@ -55,11 +160,13 @@ abstract class AbstractMetaSync
     }
 
     /**
-     * @param MetaFieldModel $fieldModel
+     * The stored field row (with its box's columns) of a field id.
+     *
+     * @param string|null $fieldId
      *
      * @return mixed|bool
      */
-    protected static function getMetaFieldData(MetaFieldModel $fieldModel)
+    private static function getMetaFieldData(?string $fieldId)
     {
         $query = "SELECT * FROM 
             `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` f
@@ -67,29 +174,7 @@ abstract class AbstractMetaSync
             WHERE f.id = %s 
             GROUP BY f.id
         ";
-        $results = ACPT_Lite_DB::getResults($query, [$fieldModel->getId()], 7200, null, true);
-
-        if (isset($results[0]) && Arrays::count($results) === 1) {
-            return $results[0];
-        }
-
-        return false;
-    }
-
-    /**
-     * @param MetaFieldModel $fieldModel
-     *
-     * @return mixed|bool
-     */
-    protected static function getParentMetaFieldData(MetaFieldModel $fieldModel)
-    {
-        $query = "SELECT * FROM 
-            `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` f
-            JOIN `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."` b ON b.id = f.meta_box_id
-            WHERE f.id = %s 
-            GROUP BY f.id
-        ";
-        $results = ACPT_Lite_DB::getResults($query, [$fieldModel->getParentId()], 7200, null, true);
+        $results = ACPT_Lite_DB::getResults($query, [$fieldId], 7200, null, true);
 
         if (isset($results[0]) && Arrays::count($results) === 1) {
             return $results[0];

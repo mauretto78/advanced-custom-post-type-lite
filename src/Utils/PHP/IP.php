@@ -24,12 +24,9 @@ class IP
         ];
 
         foreach ($keys as $key) {
-            $ip = self::serverValue($key, $request);
+            $ip = self::extractFirstIP(self::serverValue($key, $request));
             if (!empty($ip)) {
-                $ip = self::extractFirstIP($ip);
-                if (!empty($ip)) {
-                    return $ip;
-                }
+                return $ip;
             }
         }
 
@@ -65,14 +62,6 @@ class IP
      */
     private static function serverValue($key, ?Request $request = null): ?string
     {
-        if ($request !== null) {
-            return $request->server($key);
-        }
-
-        if (isset($_SERVER[$key])) {
-            return $_SERVER[$key];
-        }
-
-        return null;
+        return $request !== null ? $request->server($key) : ($_SERVER[$key] ?? null);
     }
 }

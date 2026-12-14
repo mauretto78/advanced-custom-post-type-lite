@@ -3,7 +3,6 @@
 namespace ACPT_Lite\Core\CQRS\Query;
 
 use ACPT_Lite\Constants\MetaTypes;
-use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Repository\CustomPostTypeRepository;
 use ACPT_Lite\Core\Repository\MetaRepository;
 use ACPT_Lite\Core\Repository\TaxonomyRepository;
@@ -45,28 +44,22 @@ class FetchFindFromBelongsToQuery implements QueryInterface
             $name = 'label';
         }
 
+        $option = fn ($value, $label) => [$id => $value, $name => $label];
+
         switch ($this->belongsTo) {
 
             // return all cpts
             case MetaTypes::CUSTOM_POST_TYPE:
-                $customPostTypes = CustomPostTypeRepository::get([]);
-                foreach ($customPostTypes as $customPostType) {
-                    $data[]  = [
-                        $id => $customPostType->getName(),
-                        $name => $customPostType->getName(),
-                    ];
+                foreach (CustomPostTypeRepository::get([]) as $customPostType) {
+                    $data[] = $option($customPostType->getName(), $customPostType->getName());
                 }
 
                 break;
 
                 // return all taxonomies
             case MetaTypes::TAXONOMY:
-                $taxonomies = TaxonomyRepository::get([]);
-                foreach ($taxonomies as $taxonomy) {
-                    $data[]  = [
-                        $id => $taxonomy->getSlug(),
-                        $name => $taxonomy->getSlug(),
-                    ];
+                foreach (TaxonomyRepository::get([]) as $taxonomy) {
+                    $data[] = $option($taxonomy->getSlug(), $taxonomy->getSlug());
                 }
                 break;
 
@@ -114,27 +107,8 @@ class FetchFindFromBelongsToQuery implements QueryInterface
                 ]);
 
                 foreach ($meta as $field) {
-                    $data[]  = [
-                        $id => $field->getId(),
-                        $name => '['.$field->getBox()->getGroup()->getUIName().']' . $field->getUiName(),
-                    ];
+                    $data[] = $option($field->getId(), '['.$field->getBox()->getGroup()->getUIName().']' . $field->getUiName());
                 }
-
-                // @TODO is possible this?
-                //			    $meta = MetaRepository::getMetaFields([
-                //				    'belongsTo' => MetaTypes::OPTION_PAGE,
-                //				    'types' => [
-                //					    MetaFieldModel::REPEATER_TYPE,
-                //				    ],
-                //				    'lazy' => false,
-                //			    ]);
-//
-                //			    foreach ($meta as $field){
-                //				    $data[]  = [
-                //					    'id' => $field->getId(),
-                //					    'name' => '['.$field->getMetaBox()->getOptionPage().']' . $field->getUiName(),
-                //				    ];
-                //			    }
 
                 break;
         }

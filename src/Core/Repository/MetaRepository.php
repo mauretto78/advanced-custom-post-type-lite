@@ -375,28 +375,10 @@ class MetaRepository extends AbstractRepository
      */
     public static function deleteMetaBox(string $boxId): void
     {
-        $sql = "
-            DELETE
-                FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."`
-                WHERE id = %s
-            ";
-
-        $sql2 = "
-            DELETE
-                FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."`
-                WHERE meta_box_id = %s
-            ";
-
-        $sql3 = "
-            DELETE
-                FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION)."`
-                WHERE meta_box_id = %s
-            ";
-
         try {
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [$boxId]);
-            ACPT_Lite_DB::executeQueryOrThrowException($sql2, [$boxId]);
-            ACPT_Lite_DB::executeQueryOrThrowException($sql3, [$boxId]);
+            self::deleteRowsWhere(ACPT_Lite_DB::TABLE_META_BOX, 'id', $boxId);
+            self::deleteRowsWhere(ACPT_Lite_DB::TABLE_META_FIELD, 'meta_box_id', $boxId);
+            self::deleteRowsWhere(ACPT_Lite_DB::TABLE_META_OPTION, 'meta_box_id', $boxId);
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
             ACPT_Lite_DB::rollbackTransaction();
@@ -448,21 +430,9 @@ class MetaRepository extends AbstractRepository
     {
         ACPT_Lite_DB::startTransaction();
 
-        $sql = "
-            DELETE
-                FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."`
-                WHERE id = %s
-            ";
-
-        $sql2 = "
-            DELETE
-                FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION)."`
-                WHERE meta_field_id = %s
-            ";
-
         try {
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [$fieldId]);
-            ACPT_Lite_DB::executeQueryOrThrowException($sql2, [$fieldId]);
+            self::deleteRowsWhere(ACPT_Lite_DB::TABLE_META_FIELD, 'id', $fieldId);
+            self::deleteRowsWhere(ACPT_Lite_DB::TABLE_META_OPTION, 'meta_field_id', $fieldId);
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);
             ACPT_Lite_DB::rollbackTransaction();
@@ -471,6 +441,27 @@ class MetaRepository extends AbstractRepository
 
         ACPT_Lite_DB::commitTransaction();
         ACPT_Lite_DB::invalidateCacheTag(self::class);
+    }
+
+    /**
+     * DELETE FROM $table WHERE $column = $value (the statement deleteMetaBox() and
+     * deleteMetaField() run for each table).
+     *
+     * @param string $table an ACPT_Lite_DB::TABLE_* name
+     * @param string $column
+     * @param string $value
+     * @return void
+     * @throws \Exception
+     */
+    private static function deleteRowsWhere(string $table, string $column, string $value): void
+    {
+        $sql = "
+            DELETE
+                FROM `".ACPT_Lite_DB::prefixedTableName($table)."`
+                WHERE ".$column." = %s
+            ";
+
+        ACPT_Lite_DB::executeQueryOrThrowException($sql, [$value]);
     }
 
     /**
@@ -502,10 +493,6 @@ class MetaRepository extends AbstractRepository
 
         $queryArgs = [$boxName];
         $records = ACPT_Lite_DB::getResults($baseQuery, $queryArgs);
-
-        if (empty($records)) {
-            return false;
-        }
 
         return Arrays::count($records) === 1;
     }
@@ -569,7 +556,7 @@ class MetaRepository extends AbstractRepository
      */
     public static function metaFieldsFlatArray(string $excludeId): array
     {
-        $guery = "
+        $query = "
 	        SELECT 
                 f.id, 
                 f.meta_box_id as box_id,
@@ -580,7 +567,7 @@ class MetaRepository extends AbstractRepository
             WHERE f.id != %s
 	    ";
 
-        return ACPT_Lite_DB::getResults($guery, [$excludeId]);
+        return ACPT_Lite_DB::getResults($query, [$excludeId]);
     }
 
     /**
@@ -2155,19 +2142,14 @@ class MetaRepository extends AbstractRepository
                     `context` = %s
             ;";
 
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [
+            ACPT_Lite_DB::executeQueryOrThrowException($sql, self::upsertParams([
                 $group->getId(),
                 $group->getName(),
                 $group->getLabel(),
                 $group->getDisplay(),
                 $group->getPriority(),
                 $group->getContext(),
-                $group->getName(),
-                $group->getLabel(),
-                $group->getDisplay(),
-                $group->getPriority(),
-                $group->getContext(),
-            ]);
+            ]));
 
             foreach ($group->getBelongs() as $belong) {
                 $sql = "
@@ -2194,19 +2176,14 @@ class MetaRepository extends AbstractRepository
 	                    `sort` = %d
 	                ;";
 
-                ACPT_Lite_DB::executeQueryOrThrowException($sql, [
+                ACPT_Lite_DB::executeQueryOrThrowException($sql, self::upsertParams([
                     $belong->getId(),
                     $belong->getBelongsTo(),
                     $belong->getOperator(),
                     $belong->getFind(),
                     $belong->getLogic(),
                     $belong->getSort(),
-                    $belong->getBelongsTo(),
-                    $belong->getOperator(),
-                    $belong->getFind(),
-                    $belong->getLogic(),
-                    $belong->getSort(),
-                ]);
+                ]));
 
                 $sql = "
 	                INSERT INTO `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG)."`
@@ -2280,19 +2257,14 @@ class MetaRepository extends AbstractRepository
                     `sort` = %d
             ;";
 
-            ACPT_Lite_DB::executeQueryOrThrowException($sql, [
+            ACPT_Lite_DB::executeQueryOrThrowException($sql, self::upsertParams([
                 $metaBoxModel->getId(),
                 $metaBoxModel->getGroup()->getId(),
                 $metaBoxModel->getName(),
                 $metaBoxModel->getLabel(),
                 json_encode($metaBoxModel->getSettings()),
                 $metaBoxModel->getSort(),
-                $metaBoxModel->getGroup()->getId(),
-                $metaBoxModel->getName(),
-                $metaBoxModel->getLabel(),
-                json_encode($metaBoxModel->getSettings()),
-                $metaBoxModel->getSort()
-            ]);
+            ]));
 
             foreach ($metaBoxModel->getFields() as $fieldModel) {
                 self::saveMetaBoxField($fieldModel);
@@ -2350,7 +2322,7 @@ class MetaRepository extends AbstractRepository
                         `is_default` = %s
                 ;";
 
-                ACPT_Lite_DB::executeQueryOrThrowException($sql, [
+                ACPT_Lite_DB::executeQueryOrThrowException($sql, self::upsertParams([
                     $optionModel->getId(),
                     $metaBoxModel->getId(),
                     $fieldModel->getId(),
@@ -2358,13 +2330,7 @@ class MetaRepository extends AbstractRepository
                     $optionModel->getValue(),
                     $optionModel->getSort(),
                     $optionModel->isDefault(),
-                    $metaBoxModel->getId(),
-                    $fieldModel->getId(),
-                    $optionModel->getLabel(),
-                    $optionModel->getValue(),
-                    $optionModel->getSort(),
-                    $optionModel->isDefault()
-                ]);
+                ]));
             }
 
             foreach ($fieldModel->getChildren() as $childModel) {
@@ -2387,11 +2353,7 @@ class MetaRepository extends AbstractRepository
      */
     private static function saveMetaField(MetaFieldModel $fieldModel): void
     {
-        if (empty($fieldModel->getName())) {
-            return;
-        }
-
-        if (empty($fieldModel->getType())) {
+        if (empty($fieldModel->getName()) || empty($fieldModel->getType())) {
             return;
         }
 
@@ -2454,51 +2416,15 @@ class MetaRepository extends AbstractRepository
         $data['types'][] = '%s';
         $data['values'][] = $isFilterableInAdmin;
 
-        $sql = "INSERT INTO `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` ( `id`,";
+        $updates = array_map(fn ($field, $type) => '`'.$field.'` = '.$type, $data['fields'], $data['types']);
 
-        foreach ($data['fields'] as $index => $field) {
-            $sql .= '`'.$field.'`';
+        $sql = "INSERT INTO `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` ( `id`,"
+            .'`'.implode('`,`', $data['fields']).'`'
+            .') VALUES ( %s,'.implode(',', $data['types'])
+            .') ON DUPLICATE KEY UPDATE '.implode(',', $updates)
+            .';';
 
-            if ($index < (Arrays::count($data['fields'])-1)) {
-                $sql .= ',';
-            }
-        }
-
-        $sql .= ') VALUES ( %s,';
-
-        foreach ($data['types'] as $index => $type) {
-            $sql .= $type;
-
-            if ($index < (Arrays::count($data['fields'])-1)) {
-                $sql .= ',';
-            }
-        }
-
-        $sql .= ') ON DUPLICATE KEY UPDATE ';
-
-        foreach ($data['fields'] as $index => $field) {
-            $sql .= '`'.$field.'` = ' . $data['types'][$index];
-
-            if ($index < (Arrays::count($data['fields'])-1)) {
-                $sql .= ',';
-            }
-        }
-
-        $sql .= ';';
-
-        $params = [
-            $fieldModel->getId(),
-        ];
-
-        foreach ($data['values'] as $values) {
-            $params[] = $values;
-        }
-
-        foreach ($data['values'] as $values) {
-            $params[] = $values;
-        }
-
-        ACPT_Lite_DB::executeQueryOrThrowException($sql, $params);
+        ACPT_Lite_DB::executeQueryOrThrowException($sql, self::upsertParams(array_merge([$fieldModel->getId()], $data['values'])));
         ACPT_Lite_DB::invalidateCacheTag(self::class);
     }
 
@@ -2566,68 +2492,32 @@ class MetaRepository extends AbstractRepository
             ACPT_Lite_DB::executeQueryOrThrowException($sql, [$belong->id]);
         }
 
-        $params = [$groupId];
-        $deleteBelongsQuery = "
+        self::deleteGroupOrphans("
 	        DELETE b
 	        FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_GROUP_BELONG)."` b
 	        WHERE b.group_id = %s
-	    ";
+	    ", $groupId, 'b.belong_id', $ids['belongs'] ?? null);
 
-        if (isset($ids['belongs']) && !empty($ids['belongs'])) {
-            $deleteBelongsQuery .= self::notInClause('b.belong_id', $ids['belongs'], $params);
-        }
-
-        $deleteBelongsQuery .= ";";
-
-        ACPT_Lite_DB::executeQueryOrThrowException($deleteBelongsQuery, $params);
-
-        $params = [$groupId];
-        $deleteFieldsQuery = "
+        self::deleteGroupOrphans("
 			DELETE f 
 			FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD)."` f 
 			LEFT JOIN `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."` b on b.id=f.meta_box_id 
 			WHERE b.group_id = %s
-		";
-
-        if (isset($ids['fields']) && !empty($ids['fields'])) {
-            $deleteFieldsQuery .= self::notInClause('f.id', $ids['fields'], $params);
-        }
-
-        $deleteFieldsQuery .= ";";
-
-        ACPT_Lite_DB::executeQueryOrThrowException($deleteFieldsQuery, $params);
+		", $groupId, 'f.id', $ids['fields'] ?? null);
 
         // Delete options
-        $params = [$groupId];
-        $deleteOptionsQuery = "
+        self::deleteGroupOrphans("
 	    	DELETE o
 			FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_OPTION)."` o
 			LEFT JOIN `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."` b on b.id=o.meta_box_id
 			WHERE b.group_id = %s
-	    ";
+	    ", $groupId, 'o.id', $ids['options'] ?? null);
 
-        if (isset($ids['options']) && !empty($ids['options'])) {
-            $deleteOptionsQuery .= self::notInClause('o.id', $ids['options'], $params);
-        }
-
-        $deleteOptionsQuery .= ";";
-
-        ACPT_Lite_DB::executeQueryOrThrowException($deleteOptionsQuery, $params);
-
-        $params = [$groupId];
-        $deleteBoxesQuery = "
+        self::deleteGroupOrphans("
 	        DELETE b
 			FROM `".ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_BOX)."` b
 			WHERE b.group_id = %s
-	    ";
-
-        if (isset($ids['boxes']) && !empty($ids['boxes'])) {
-            $deleteBoxesQuery .= self::notInClause('id', $ids['boxes'], $params);
-        }
-
-        $deleteBoxesQuery .= ";";
-
-        ACPT_Lite_DB::executeQueryOrThrowException($deleteBoxesQuery, $params);
+	    ", $groupId, 'id', $ids['boxes'] ?? null);
 
         // Delete metadata
         if (!empty($orphanMetaKeys)) {
@@ -2635,6 +2525,28 @@ class MetaRepository extends AbstractRepository
         }
 
         ACPT_Lite_DB::invalidateCacheTag(self::class);
+    }
+
+    /**
+     * Runs one of removeMetaOrphans()' DELETEs: $sql filters on the group id, the rows
+     * listed in $keepIds (matched on $column) are kept.
+     *
+     * @param string $sql
+     * @param string $groupId
+     * @param string $column
+     * @param mixed  $keepIds the caller's $ids[...] entry; empty keeps nothing
+     * @return void
+     * @throws \Exception
+     */
+    private static function deleteGroupOrphans(string $sql, string $groupId, string $column, $keepIds): void
+    {
+        $params = [$groupId];
+
+        if (!empty($keepIds)) {
+            $sql .= self::notInClause($column, $keepIds, $params);
+        }
+
+        ACPT_Lite_DB::executeQueryOrThrowException($sql.";", $params);
     }
 
     /**
@@ -2736,11 +2648,12 @@ class MetaRepository extends AbstractRepository
                 }
             }
 
-            $deleteIn($wpdb->options, 'option_name', $withSuffixes($optionKeys));
+            $optionKeys = $withSuffixes($optionKeys);
+            $deleteIn($wpdb->options, 'option_name', $optionKeys);
             wp_cache_delete('alloptions', 'options');
             wp_cache_delete('notoptions', 'options');
 
-            foreach ($withSuffixes($optionKeys) as $optionKey) {
+            foreach ($optionKeys as $optionKey) {
                 wp_cache_delete($optionKey, 'options');
             }
         }

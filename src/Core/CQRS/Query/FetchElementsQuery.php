@@ -37,11 +37,7 @@ class FetchElementsQuery implements QueryInterface
         $result = [];
 
         if ($this->belongsTo === MetaTypes::CUSTOM_POST_TYPE) {
-            $cpts = CustomPostTypeRepository::get([
-                'exclude' => $this->exclude
-            ]);
-
-            foreach ($cpts as $cpt) {
+            foreach (CustomPostTypeRepository::get(['exclude' => $this->exclude]) as $cpt) {
                 $result[] = [
                     'label' => $cpt->getName(),
                     'value' => $cpt->getName()
@@ -50,11 +46,7 @@ class FetchElementsQuery implements QueryInterface
         }
 
         if ($this->belongsTo === MetaTypes::TAXONOMY) {
-            $taxs = TaxonomyRepository::get([
-                'exclude' => $this->exclude
-            ]);
-
-            foreach ($taxs as $tax) {
+            foreach (TaxonomyRepository::get(['exclude' => $this->exclude]) as $tax) {
                 $result[] = [
                     'label' => $tax->getSlug(),
                     'value' => $tax->getSlug()

@@ -6943,3 +6943,6 @@ msgstr ""
 
 #~ msgid "Search an icon"
 #~ msgstr "搜索图标"
+
+msgid "The table already exists: use \"Sync table\" to apply its definition."
+msgstr ""

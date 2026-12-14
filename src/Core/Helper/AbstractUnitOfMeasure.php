@@ -3,7 +3,7 @@
 namespace ACPT_Lite\Core\Helper;
 
 /**
- * Currencies
+ * AbstractUnitOfMeasure
  *
  * @since      1.0.0
  * @package    acpt-lite
@@ -19,13 +19,7 @@ abstract class AbstractUnitOfMeasure
      */
     public static function getSymbol(string $value): ?string
     {
-        $list = static::getList();
-
-        if (isset($list[$value])) {
-            return $list[$value]['symbol'];
-        }
-
-        return null;
+        return static::getList()[$value]['symbol'] ?? null;
     }
 
     /**
@@ -35,13 +29,7 @@ abstract class AbstractUnitOfMeasure
      */
     public static function getFullName(string $value): ?string
     {
-        $list = static::getList();
-
-        if (isset($list[$value])) {
-            return $list[$value]['name'];
-        }
-
-        return null;
+        return static::getList()[$value]['name'] ?? null;
     }
 
     /**

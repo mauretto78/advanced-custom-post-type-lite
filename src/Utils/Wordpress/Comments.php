@@ -19,7 +19,7 @@ class Comments
      * Retrieves a list of comments based on the provided arguments.
      *
      * @param array<string, mixed> $args An associative array of arguments to filter and sort the results. Possible keys include:
-     *                    - 'status' (string): The comment approval status. Default is 'approve'.
+     *                    - 'approved' (int): The comment_approved value. Default is 1.
      *                    - 'orderby' (string): The column to order by. Default is 'comment_date'.
      *                    - 'order' (string): The sorting order, either 'ASC' or 'DESC'. Default is 'DESC'.
      *                    - 'comment_ids' (array|null): An array of specific comment IDs to include. Default is null.
@@ -74,15 +74,7 @@ class Comments
      */
     public static function render(\WP_Comment $comment): string
     {
-        if (empty($comment->comment_ID)) {
-            return '';
-        }
-
-        if (empty($comment->comment_author)) {
-            return '';
-        }
-
-        if (empty($comment->comment_content)) {
+        if (empty($comment->comment_ID) || empty($comment->comment_author) || empty($comment->comment_content)) {
             return '';
         }
 

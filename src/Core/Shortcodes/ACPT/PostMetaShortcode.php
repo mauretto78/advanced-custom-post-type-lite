@@ -25,7 +25,7 @@ class PostMetaShortcode extends AbstractACPTShortcode
             return '';
         }
 
-        $pid = isset($atts['pid']) ? $atts['pid'] : $post->ID;
+        $pid = $atts['pid'] ?? $post->ID;
 
         if ($post === null) {
             $post = get_post((int)$pid);

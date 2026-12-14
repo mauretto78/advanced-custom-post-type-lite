@@ -30,12 +30,7 @@ class DeleteCustomPostTypeCommand implements CommandInterface
     public function execute(): void
     {
         // Delete posts option
-        $deletePosts = false;
-        $deletePostsOption = Settings::get(SettingsModel::DELETE_POSTS_KEY, 0);
-
-        if ($deletePostsOption == 1) {
-            $deletePosts = true;
-        }
+        $deletePosts = Settings::get(SettingsModel::DELETE_POSTS_KEY, 0) == 1;
 
         CustomPostTypeRepository::delete($this->postType, $deletePosts);
         unregister_post_type($this->postType);

@@ -57,9 +57,7 @@ class JSON
             return '';
         }
 
-        $json = str_replace('"', '&quot;', $json);
-
-        return $json;
+        return str_replace('"', '&quot;', $json);
     }
 
     /**
@@ -69,9 +67,6 @@ class JSON
      */
     public static function escapedJsonToArray($json): array
     {
-        $array = str_replace('&quot;', '"', $json);
-        $array = json_decode($array, true);
-
-        return $array;
+        return json_decode(str_replace('&quot;', '"', $json), true);
     }
 }

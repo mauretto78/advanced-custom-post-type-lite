@@ -5,7 +5,6 @@ namespace ACPT_Lite\Core\Generators\Meta;
 use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\Generators\AbstractGenerator;
 use ACPT_Lite\Core\Models\WooCommerce\WooCommerceProductDataFieldModel;
-use ACPT_Lite\Core\Models\WooCommerce\WooCommerceProductDataFieldOptionModel;
 use ACPT_Lite\Core\Models\WooCommerce\WooCommerceProductDataModel;
 use ACPT_Lite\Utils\Data\Meta;
 use ACPT_Lite\Utils\PHP\Arrays;
@@ -165,39 +164,40 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
                             break;
 
                         case WooCommerceProductDataFieldModel::SELECT_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName,
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $options,
-                                'desc_tip' => true,
-                            ]);
-                            break;
-
                         case WooCommerceProductDataFieldModel::SELECT_MULTI_TYPE:
+                        case WooCommerceProductDataFieldModel::POST_OBJECT_TYPE:
+                        case WooCommerceProductDataFieldModel::POST_OBJECT_MULTI_TYPE:
+                        case WooCommerceProductDataFieldModel::TERM_OBJECT_TYPE:
+                        case WooCommerceProductDataFieldModel::TERM_OBJECT_MULTI_TYPE:
+                        case WooCommerceProductDataFieldModel::USER_TYPE:
+                        case WooCommerceProductDataFieldModel::USER_MULTI_TYPE:
 
                             if (!function_exists("woocommerce_wp_select")) {
                                 return;
                             }
 
-                            woocommerce_wp_select([
+                            $fieldType = $fieldModel->getType();
+                            $isMulti = $fieldType === WooCommerceProductDataFieldModel::SELECT_MULTI_TYPE ||
+                                $fieldType === WooCommerceProductDataFieldModel::POST_OBJECT_MULTI_TYPE ||
+                                $fieldType === WooCommerceProductDataFieldModel::TERM_OBJECT_MULTI_TYPE ||
+                                $fieldType === WooCommerceProductDataFieldModel::USER_MULTI_TYPE;
+
+                            $selectArgs = [
                                 'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName.'[]',
+                                'name' => $isMulti ? $fieldSluggedName.'[]' : $fieldSluggedName,
                                 'value' => $field_value,
                                 'label' => __($fieldModel->getName(), 'woocommerce'),
                                 'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $options,
+                                'options' => $this->selectOptions($fieldType, $options),
                                 'desc_tip' => true,
-                                'class' => 'wc-enhanced-select',
-                                'custom_attributes' => array('multiple' => 'multiple')
-                            ]);
+                            ];
+
+                            if ($isMulti) {
+                                $selectArgs['class'] = 'wc-enhanced-select';
+                                $selectArgs['custom_attributes'] = ['multiple' => 'multiple'];
+                            }
+
+                            woocommerce_wp_select($selectArgs);
                             break;
 
                         case WooCommerceProductDataFieldModel::RADIO_TYPE:
@@ -233,113 +233,6 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
                             ]);
                             break;
 
-                        case WooCommerceProductDataFieldModel::POST_OBJECT_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName,
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getPostList(),
-                                'desc_tip' => true,
-                            ]);
-                            break;
-
-                        case WooCommerceProductDataFieldModel::POST_OBJECT_MULTI_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName.'[]',
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getPostList(),
-                                'desc_tip' => true,
-                                'class' => 'wc-enhanced-select',
-                                'custom_attributes' => array('multiple' => 'multiple')
-                            ]);
-                            break;
-
-                        case WooCommerceProductDataFieldModel::TERM_OBJECT_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName,
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getTermsList(),
-                                'desc_tip' => true,
-                            ]);
-                            break;
-
-                        case WooCommerceProductDataFieldModel::TERM_OBJECT_MULTI_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName.'[]',
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getTermsList(),
-                                'desc_tip' => true,
-                                'class' => 'wc-enhanced-select',
-                                'custom_attributes' => array('multiple' => 'multiple')
-                            ]);
-                            break;
-
-                        case WooCommerceProductDataFieldModel::USER_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName,
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getUserList(),
-                                'desc_tip' => true,
-                            ]);
-                            break;
-
-                        case WooCommerceProductDataFieldModel::USER_MULTI_TYPE:
-
-                            if (!function_exists("woocommerce_wp_select")) {
-                                return;
-                            }
-
-                            woocommerce_wp_select([
-                                'id' => $fieldSluggedName,
-                                'name' => $fieldSluggedName.'[]',
-                                'value' => $field_value,
-                                'label' => __($fieldModel->getName(), 'woocommerce'),
-                                'description' => __($fieldModel->getDescription(), 'woocommerce'),
-                                'options' => $this->getUserList(),
-                                'desc_tip' => true,
-                                'class' => 'wc-enhanced-select',
-                                'custom_attributes' => array('multiple' => 'multiple')
-                            ]);
-                            break;
                     }
                 } ?>
             </div>
@@ -376,9 +269,33 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
                 return 'datetime-local';
 
             default:
-            case WooCommerceProductDataFieldModel::TEXT_TYPE:
                 return 'text';
         }
+    }
+
+    /**
+     * The options of a select field: its own, or a list of posts, terms or users
+     *
+     * @param string $fieldType
+     * @param array<string, string> $options
+     *
+     * @return array<mixed>
+     */
+    private function selectOptions(string $fieldType, array $options): array
+    {
+        if ($fieldType === WooCommerceProductDataFieldModel::POST_OBJECT_TYPE || $fieldType === WooCommerceProductDataFieldModel::POST_OBJECT_MULTI_TYPE) {
+            return $this->getPostList();
+        }
+
+        if ($fieldType === WooCommerceProductDataFieldModel::TERM_OBJECT_TYPE || $fieldType === WooCommerceProductDataFieldModel::TERM_OBJECT_MULTI_TYPE) {
+            return $this->getTermsList();
+        }
+
+        if ($fieldType === WooCommerceProductDataFieldModel::USER_TYPE || $fieldType === WooCommerceProductDataFieldModel::USER_MULTI_TYPE) {
+            return Users::getList();
+        }
+
+        return $options;
     }
 
     /**
@@ -416,20 +333,6 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
     }
 
     /**
-     * @return array<int, string>
-     */
-    private function getUserList(): array
-    {
-        $items = [];
-
-        foreach (Users::getList() as $id => $user) {
-            $items[$id] = $user;
-        }
-
-        return $items;
-    }
-
-    /**
      * Save data
      *
      * @param int $post_id
@@ -445,11 +348,12 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
         $product = wc_get_product($post_id);
 
         foreach ($this->productDataModelArray as $productDataModel) {
-            foreach ($productDataModel->getFields() as $fieldModel) {
-                $sluggedName = $productDataModel->getSluggedName();
-                $fieldSluggedName = $sluggedName . '_' . $fieldModel->getSluggedName();
+            $sluggedName = $productDataModel->getSluggedName();
 
-                $fieldValue = !empty($this->request->post($fieldSluggedName)) ? $this->sanitizeData($this->request->post($fieldSluggedName)) : '';
+            foreach ($productDataModel->getFields() as $fieldModel) {
+                $fieldSluggedName = $sluggedName . '_' . $fieldModel->getSluggedName();
+                $postedValue = $this->request->post($fieldSluggedName);
+                $fieldValue = !empty($postedValue) ? $this->sanitizeData($postedValue) : '';
                 $product->update_meta_data('_'.$fieldSluggedName, $fieldValue);
             }
         }
@@ -511,17 +415,18 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
 
         foreach ($this->productDataModelArray as $productDataModel) {
             $fields = [];
+            $sluggedName = $productDataModel->getSluggedName();
 
             foreach ($productDataModel->getFields() as $fieldModel) {
-                $sluggedName = $productDataModel->getSluggedName();
                 $fieldSluggedName = $sluggedName . '_' . $fieldModel->getSluggedName();
                 $fields[$fieldModel->getName()] = metadata_exists('post', $post->ID, '_'.$fieldSluggedName) ? Meta::fetch($post->ID, MetaTypes::CUSTOM_POST_TYPE, '_'.$fieldSluggedName, true) : '';
             }
 
-            if ($activeTab  === $productDataModel->getSluggedName().'_tab') {
+            if ($activeTab  === $sluggedName.'_tab') {
                 echo '<h2>'.$productDataModel->getName().'</h2>';
+                $hasFields = Arrays::count($fields) > 0;
 
-                if (Arrays::count($fields) > 0) {
+                if ($hasFields) {
                     echo '<table class="woocommerce_product_data_table">';
                 }
 
@@ -536,7 +441,7 @@ class WooCommerceProductDataGenerator extends AbstractGenerator
                     }
                 }
 
-                if (Arrays::count($fields) > 0) {
+                if ($hasFields) {
                     echo '</table>';
                 }
             }

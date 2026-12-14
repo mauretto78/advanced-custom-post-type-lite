@@ -19,7 +19,7 @@ class TaxonomyMetaShortcode extends AbstractACPTShortcode
             return '';
         }
 
-        $tid = isset($atts['tid']) ? $atts['tid'] : null;
+        $tid = $atts['tid'] ?? null;
 
         if ($tid === null) {
             $queriedObject = get_queried_object();

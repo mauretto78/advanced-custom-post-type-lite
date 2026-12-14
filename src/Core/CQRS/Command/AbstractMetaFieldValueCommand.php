@@ -61,14 +61,12 @@ abstract class AbstractMetaFieldValueCommand
         $this->fieldModel->setBelongsToLabel($this->belongsTo);
         $this->fieldModel->setFindLabel($this->location);
 
-        if (isset($args['wc_product_attribute']) && !empty($args['wc_product_attribute'])) {
+        if (!empty($args['wc_product_attribute'])) {
             $this->fieldModel->setIsAWooCommerceProductAttribute(true);
         }
 
-        // @phpstan-ignore-next-line ternary.alwaysFalse
-        $this->withContext = (isset($this->args['with_context']) && $this->args['with_context'] == true) ? true : false;
-        // @phpstan-ignore-next-line ternary.alwaysFalse
-        $this->return = (isset($this->args['return']) && !empty($this->args['return'])) ? $this->args['return'] : 'object';
+        $this->withContext = isset($args['with_context']) && $args['with_context'] == true;
+        $this->return = !empty($args['return']) ? $args['return'] : 'object';
     }
 
     /**
@@ -109,8 +107,7 @@ abstract class AbstractMetaFieldValueCommand
      */
     protected function get(string $key, ?string $location = null)
     {
-        // @phpstan-ignore-next-line ternary.alwaysFalse
-        $loc = $location ? $location : $this->location;
+        $loc = $location ?: $this->location;
 
         if ($this->fieldModel->isAWooCommerceProductAttribute()) {
             $key = "wc_attribute_" . $key . "_" . $this->args['wc_product_attribute'];
@@ -147,7 +144,6 @@ abstract class AbstractMetaFieldValueCommand
      */
     protected function set(string $key, $value, ?string $location = null, bool $slashed = true): bool
     {
-        // @phpstan-ignore-next-line ternary.alwaysFalse
         $loc = $location ?: $this->location;
 
         if ($this->fieldModel->isAWooCommerceProductAttribute()) {

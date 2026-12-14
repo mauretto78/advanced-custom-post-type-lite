@@ -63,7 +63,7 @@ class ACPT_Lite_Cache
                 break;
 
             case "files":
-                $folder = (isset($this->config['folder'])) ? $this->config['folder'] : "cache";
+                $folder = $this->config['folder'] ?? "cache";
                 $cacheDir = $this->cacheDir($folder);
 
                 if (!is_dir($cacheDir)) {
@@ -98,9 +98,7 @@ class ACPT_Lite_Cache
             // files
             default:
             case "files":
-                $folder = (isset($this->config['folder'])) ? $this->config['folder'] : "cache";
-
-                return $this->FilesCache($folder);
+                return $this->FilesCache($this->config['folder'] ?? "cache");
 
                 // memcached
             case "memcached":
@@ -233,14 +231,7 @@ class ACPT_Lite_Cache
         }
 
         try {
-            return CacheManager::getInstance(
-                'redis',
-                new RedisConfig([
-                    'host'     => $this->config['redis_host'],
-                    'port'     => (int)$this->config['redis_port'],
-                    "database" => (int)$this->config['redis_database'],
-                ])
-            );
+            return CacheManager::getInstance('redis', new RedisConfig($this->redisOptions()));
         } catch (
             PhpfastcacheDriverCheckException |
             PhpfastcacheDriverException |
@@ -258,15 +249,20 @@ class ACPT_Lite_Cache
                     throw new \Exception("Predis client is not installed: the Redis driver needs the predis/predis library.");
                 }
 
-                return CacheManager::getInstance(
-                    'predis',
-                    new PredisConfig([
-                        'host'     => $this->config['redis_host'],
-                        'port'     => (int)$this->config['redis_port'],
-                        "database" => (int)$this->config['redis_database'],
-                    ])
-                );
+                return CacheManager::getInstance('predis', new PredisConfig($this->redisOptions()));
             }
+    }
+
+    /**
+     * @return array<string, mixed> The Redis connection options, for both the redis and predis drivers
+     */
+    private function redisOptions(): array
+    {
+        return [
+            'host'     => $this->config['redis_host'],
+            'port'     => (int)$this->config['redis_port'],
+            "database" => (int)$this->config['redis_database'],
+        ];
     }
 
     /**

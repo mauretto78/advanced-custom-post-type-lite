@@ -5,6 +5,7 @@ namespace ACPT_Lite\Core\CQRS\Command;
 use ACPT_Lite\Constants\BelongsTo;
 use ACPT_Lite\Constants\MetaTypes;
 use ACPT_Lite\Core\CQRS\Query\FetchMetaGroupsQuery;
+use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\PHP\Request;
 
@@ -63,21 +64,11 @@ class SaveTaxonomyMetaCommand extends AbstractSaveMetaCommand implements Command
 
         foreach ($metaGroups as $metaGroup) {
 
-            foreach ($metaGroup->getBoxes() as $metaBoxModel) {
-                foreach ($metaBoxModel->getFields() as $fieldModel) {
-                    if ($this->hasField($fieldModel)) {
-                        $fieldModel->setBelongsToLabel(MetaTypes::TAXONOMY);
-                        $fieldModel->setFindLabel($taxonomy);
-                        $elementId = $this->termId;
+            $fieldEntries = array_merge($fieldEntries, $this->groupFieldEntries($metaGroup, MetaTypes::TAXONOMY, function (MetaFieldModel $fieldModel) use ($taxonomy) {
+                $fieldModel->setFindLabel($taxonomy);
 
-                        $fieldEntries[] = [
-                            'field'     => $fieldModel,
-                            'elementId' => $elementId,
-                            'belongsTo' => MetaTypes::TAXONOMY,
-                        ];
-                    }
-                }
-            }
+                return $this->termId;
+            }));
         }
 
         $this->validateAndSaveFields($fieldEntries);

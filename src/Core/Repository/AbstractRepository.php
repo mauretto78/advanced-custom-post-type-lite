@@ -280,6 +280,18 @@ abstract class AbstractRepository
     }
 
     /**
+     * Parameters of an `INSERT ... VALUES (...) ON DUPLICATE KEY UPDATE ...` whose UPDATE part
+     * sets every inserted column but the first (the id), in the same order.
+     *
+     * @param array<int, mixed> $values the INSERT values, id first
+     * @return array<int, mixed>
+     */
+    protected static function upsertParams(array $values): array
+    {
+        return array_merge($values, array_slice($values, 1));
+    }
+
+    /**
      * " AND <column> NOT IN (%s, %s...)" for the ids to keep, with the ids appended to $params.
      * The ids come from the saved payload: never concatenate them into the SQL.
      *
