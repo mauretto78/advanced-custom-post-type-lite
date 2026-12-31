@@ -13,9 +13,9 @@ import Card from "../../../components/Card";
 import {styleVariants} from "../../../constants/styles";
 import Boolean from "../../../components/Boolean";
 import WooCommerceProductDataVisibility from "../../../components/WooCommerceProductDataVisibility";
-import {woocommerceIconsMap} from "../../../constants/woocommerce_icons";
+import ProductDataIcon from "../ProductDataIcon.jsx";
 
-const ViewProductData = ({}) => {
+const ViewProductData = () => {
 
     // manage global state
     const dispatch = useDispatch();
@@ -32,11 +32,7 @@ const ViewProductData = ({}) => {
         ;
     }, [id]);
 
-    if(loading){
-        return <Loader/>;
-    }
-
-    if(!isReady){
+    if(loading || !isReady){
         return <Loader/>;
     }
 
@@ -87,13 +83,7 @@ const ViewProductData = ({}) => {
                 <CardRow
                     label={useTranslation("Icon")}
                     value={
-                        <span
-                            className={`wcicon-${typeof data.icon === 'object' ? data.icon.icon : woocommerceIconsMap[data.icon]}`}
-                            style={{
-                                color: primaryColor(),
-                                fontSize: "18px"
-                            }}
-                        />
+                        <ProductDataIcon icon={data.icon} color={primaryColor()} />
                     }
                 />
                 <CardRow

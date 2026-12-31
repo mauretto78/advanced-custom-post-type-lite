@@ -3,22 +3,10 @@ import PropTypes from 'prop-types';
 
 const StepsHeaderElement = ({heading, stepActive, index}) => {
 
-    const getClassName = () => {
-        let className = 'acpt-steps-heading';
-
-        if(index === stepActive){
-            className += ' active';
-        } else if(stepActive > index){
-            className += ' done';
-        } else {
-            className += ' undone';
-        }
-
-        return className;
-    };
+    const status = index === stepActive ? 'active' : (stepActive > index ? 'done' : 'undone');
 
     return (
-        <div className={getClassName()}>
+        <div className={`acpt-steps-heading ${status}`}>
             <div className="number">{index+1}</div>
             {/* Step label in a wizard progress indicator, not a document
                 content section — a real heading here would misrepresent

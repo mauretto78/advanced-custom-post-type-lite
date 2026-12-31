@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import {onActivationKey} from "../../utils/keyboard.jsx";
 
 /**
  * Operator pill — displays the current operator as a compact symbol,
@@ -40,7 +41,7 @@ export const OPERATOR_SYMBOLS = {
 
 // ── CSS class map ─────────────────────────────────────────────────────────────
 
-const OPERATOR_CLASSES = {
+export const OPERATOR_CLASSES = {
     '=':           'acpt-pill-op-eq',
     '!=':          'acpt-pill-op-neq',
     '>':           'acpt-pill-op-gt',
@@ -66,8 +67,7 @@ const OperatorPill = ({value = null, operators, onClick, disabled = false}) => {
 
     const symbol        = OPERATOR_SYMBOLS[value] ?? '—';
     const variantClass  = OPERATOR_CLASSES[value]  ?? '';
-    const next = operators.indexOf(value) + 1;
-    const nextOperator = operators[next % operators.length];
+    const nextOperator  = operators[(operators.indexOf(value) + 1) % operators.length];
 
     const handleActivate = () => onClick(nextOperator);
 
@@ -78,12 +78,7 @@ const OperatorPill = ({value = null, operators, onClick, disabled = false}) => {
             tabIndex={disabled ? -1 : 0}
             aria-disabled={disabled}
             onClick={disabled ? undefined : handleActivate}
-            onKeyDown={disabled ? undefined : (e) => {
-                if(e.key === 'Enter' || e.key === ' '){
-                    e.preventDefault();
-                    handleActivate();
-                }
-            }}
+            onKeyDown={disabled ? undefined : onActivationKey(handleActivate)}
             title={value ?? ''}
         >
             {symbol}

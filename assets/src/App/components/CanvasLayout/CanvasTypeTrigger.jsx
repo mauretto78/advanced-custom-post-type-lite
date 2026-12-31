@@ -1,6 +1,7 @@
 import React, {useId} from 'react';
 import PropTypes from 'prop-types';
 import useTranslation from "../../hooks/useTranslation.jsx";
+import {onActivationKey} from "../../utils/keyboard.jsx";
 import Tooltip from "../Tooltip";
 
 /**
@@ -18,6 +19,11 @@ const CanvasTypeTrigger = ({onActivate, className, children}) => {
     const hintId = useId();
     const hint = useTranslation("Click to change the type");
 
+    const activate = (e) => {
+        e.stopPropagation();
+        onActivate();
+    };
+
     return (
         <React.Fragment>
             <span
@@ -25,14 +31,8 @@ const CanvasTypeTrigger = ({onActivate, className, children}) => {
                 tabIndex={0}
                 aria-describedby={hintId}
                 className={`cursor-pointer ${className ?? ''}`}
-                onClick={e => { e.stopPropagation(); onActivate(); }}
-                onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        onActivate();
-                    }
-                }}
+                onClick={activate}
+                onKeyDown={onActivationKey(activate)}
             >
                 <Tooltip label={<React.Fragment>{children}</React.Fragment>} tip={hint} icon={false} />
             </span>

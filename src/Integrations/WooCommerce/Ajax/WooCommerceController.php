@@ -15,41 +15,9 @@ class WooCommerceController extends AbstractController
      */
     public function deleteWooCommerceProductDataAction(): void
     {
-        if (!empty($this->request->post('data'))) {
-            $data = $this->sanitizeJsonData($this->request->post('data'));
-
-            if (!isset($data['id'])) {
-                wp_send_json([
-                    'success' => false,
-                    'error' => 'Missing id'
-                ]);
-            }
-
-            $id = $data['id'];
-
-            try {
-                $command = new DeleteWooCommerceProductDataCommand($id);
-                $command->execute();
-
-                $return = [
-                    'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
-        }
-
-        wp_send_json([
-            'success' => false,
-            'error' => 'no WooCommerce product data was sent'
-        ]);
+        $this->deleteById(function ($id) {
+            (new DeleteWooCommerceProductDataCommand($id))->execute();
+        });
     }
 
     /**
@@ -58,6 +26,18 @@ class WooCommerceController extends AbstractController
      * @return void
      */
     public function deleteWooCommerceProductDataFieldsAction(): void
+    {
+        $this->deleteById(function ($id) {
+            WooCommerceProductDataRepository::deleteFields($id);
+        });
+    }
+
+    /**
+     * Runs a command on the id sent and sends the answer
+     *
+     * @param callable(mixed): mixed $command
+     */
+    private function deleteById(callable $command): void
     {
         if (!empty($this->request->post('data'))) {
             $data = $this->sanitizeJsonData($this->request->post('data'));
@@ -68,24 +48,10 @@ class WooCommerceController extends AbstractController
                     'error' => 'Missing id'
                 ]);
             }
-            $id = $data['id'];
 
-            try {
-                WooCommerceProductDataRepository::deleteFields($id);
-
-                $return = [
-                    'success' => true,
-                ];
-            } catch (\Exception $exception) {
-                do_action("acpt/error", $exception);
-
-                $return = [
-                    'success' => false,
-                    'error' => $exception->getMessage()
-                ];
-            }
-
-            wp_send_json($return);
+            wp_send_json($this->runCommand(function () use ($command, $data) {
+                $command($data['id']);
+            }));
         }
 
         wp_send_json([
@@ -131,11 +97,9 @@ class WooCommerceController extends AbstractController
                 ], 500);
             }
 
-            $id = $data['id'];
-
             try {
                 $statusHttp = 200;
-                $return = WooCommerceProductDataRepository::getFields($id);
+                $return = WooCommerceProductDataRepository::getFields($data['id']);
             } catch (\Exception $exception) {
                 do_action("acpt/error", $exception);
 
@@ -174,25 +138,9 @@ class WooCommerceController extends AbstractController
     {
         $data = $this->sanitizeJsonData($this->request->post('data'));
 
-        try {
-            $command = new SaveWooCommerceProductDataCommand($data);
-            $command->execute();
-            $httpStatus = 200;
-
-            $return = [
-                'success' => true
-            ];
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-
-            $httpStatus = 500;
-            $return = [
-                'success' => false,
-                'error' => $exception->getMessage()
-            ];
-        }
-
-        wp_send_json($return, $httpStatus);
+        $this->sendCommandResult(function () use ($data) {
+            (new SaveWooCommerceProductDataCommand($data))->execute();
+        }, null);
     }
 
     /**
@@ -202,25 +150,10 @@ class WooCommerceController extends AbstractController
      */
     public function saveWooCommerceProductDataFieldsAction(): void
     {
-        try {
+        $this->sendCommandResult(function () {
             $data = $this->sanitizeJsonData($this->request->post('data'));
-            $command = new SaveWooCommerceProductDataFieldsCommand($data);
-            $httpStatus = 200;
 
-            $return = [
-                'ids' => $command->execute(),
-                'success' => true
-            ];
-        } catch (\Exception $exception) {
-            do_action("acpt/error", $exception);
-
-            $httpStatus = 500;
-            $return = [
-                'success' => false,
-                'error' => $exception->getMessage()
-            ];
-        }
-
-        wp_send_json($return, $httpStatus);
+            return (new SaveWooCommerceProductDataFieldsCommand($data))->execute();
+        }, 'ids');
     }
 }

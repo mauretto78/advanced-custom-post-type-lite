@@ -54,6 +54,12 @@ class CustomPostTypeMetaBoxGenerator extends AbstractGenerator
                         $idBox,
                         $boxLabel,
                         function ($post, $data) use ($rows, $metaBoxModel, $postId, $editButtonPlaceholder) {
+                            $draftId = self::prefilledDraftId($postId, $post, [$metaBoxModel]);
+
+                            if ($draftId !== null) {
+                                $rows = $this->fieldRows($metaBoxModel->getFields(), $draftId) ?: $rows;
+                            }
+
                             echo '<span class="acpt-conditional-rules-box-marker" data-conditional-rules-box-id="'.esc_attr($metaBoxModel->getId()).'" style="display:none"></span>';
                             echo $editButtonPlaceholder;
 

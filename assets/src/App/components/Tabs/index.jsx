@@ -4,6 +4,27 @@ import Tab from "./Tab";
 import {randomAlphabeticString} from "../../utils/strings";
 import {useTabsKeyboardNav} from "../../hooks/useTabsKeyboardNav";
 
+const TabPanel = ({id, index, hidden = false, children}) => (
+    <div
+        data-testid={`tabpanel-${id}-${index+1}`}
+        id={`tabpanel-${id}-${index+1}`}
+        className="acpt-tab-panel"
+        role="tabpanel"
+        tabIndex={0}
+        aria-labelledby={`tab-${id}-${index+1}`}
+        hidden={hidden}
+    >
+        {children}
+    </div>
+);
+
+TabPanel.propTypes = {
+    id: PropTypes.string.isRequired,
+    index: PropTypes.number.isRequired,
+    hidden: PropTypes.bool,
+    children: PropTypes.node,
+};
+
 const Tabs = ({handleClick, defaultActiveTab = 0, children, halfMargin, isValid = true, testId = null, keepMounted = false}) => {
 
     // manage local state
@@ -12,15 +33,9 @@ const Tabs = ({handleClick, defaultActiveTab = 0, children, halfMargin, isValid 
 
     const handleSetActiveTab = (index) => {
 
-        if(handleClick){
-            const result = handleClick(index);
-
-            if(result === false){
-                return;
-            }
+        if(handleClick?.(index) !== false){
+            setActiveTab(index);
         }
-
-        setActiveTab(index);
     };
 
     const {getTabProps} = useTabsKeyboardNav(activeTab, handleSetActiveTab, children?.length ?? 0);
@@ -31,14 +46,14 @@ const Tabs = ({handleClick, defaultActiveTab = 0, children, halfMargin, isValid 
 
     return (
         <div className="acpt-tabs" id={`tabs-${id}`}>
-            {children && children?.length > 0 && (
+            {children?.length > 0 && (
                 <React.Fragment>
                     <ul
-                        data-testid={testId ? testId : null}
+                        data-testid={testId || null}
                         role="tablist"
                         className={`acpt-tablist ${isValid ? "valid" : "invalid"} ${halfMargin ? "mb-12": "mb-24"}`}
                     >
-                        {children?.map((child, index) => {
+                        {children.map((child, index) => {
 
                             if(!child){
                                 return null;
@@ -49,48 +64,27 @@ const Tabs = ({handleClick, defaultActiveTab = 0, children, halfMargin, isValid 
                                     data-testid={`tab-${id}-${index+1}`}
                                     id={`tab-${id}-${index+1}`}
                                     aria-controls={`tabpanel-${id}-${index+1}`}
-                                    className={`acpt-accordion-tab ${child.props.style ? child.props.style : ''} ${activeTab === index ? 'active' : ''}`}
+                                    className={`acpt-accordion-tab ${child.props.style || ''} ${activeTab === index ? 'active' : ''}`}
                                     key={index}
                                     {...getTabProps(index)}
                                 >
-                                    {(child.props && child.props.title) ? child.props.title : `Tab ${index+1}`}
+                                    {child.props.title || `Tab ${index+1}`}
                                 </li>
                             );
 
                         })}
                     </ul>
+                    {/* no key on the single panel: with one, every tab change would remount it */}
                     {keepMounted
-                        ? children?.map((child, index) => {
-                            if (!child) {
-                                return null;
-                            }
-
-                            return (
-                                <div
-                                    key={index}
-                                    data-testid={`tabpanel-${id}-${index+1}`}
-                                    id={`tabpanel-${id}-${index+1}`}
-                                    className="acpt-tab-panel"
-                                    role="tabpanel"
-                                    tabIndex={0}
-                                    aria-labelledby={`tab-${id}-${index+1}`}
-                                    hidden={activeTab !== index}
-                                >
-                                    {child}
-                                </div>
-                            );
-                        })
+                        ? children.map((child, index) => child && (
+                            <TabPanel key={index} id={id} index={index} hidden={activeTab !== index}>
+                                {child}
+                            </TabPanel>
+                        ))
                         : children[activeTab] && (
-                            <div
-                                data-testid={`tabpanel-${id}-${activeTab+1}`}
-                                id={`tabpanel-${id}-${activeTab+1}`}
-                                className="acpt-tab-panel"
-                                role="tabpanel"
-                                tabIndex={0}
-                                aria-labelledby={`tab-${id}-${activeTab+1}`}
-                            >
+                            <TabPanel id={id} index={activeTab}>
                                 {children[activeTab]}
-                            </div>
+                            </TabPanel>
                         )
                     }
                 </React.Fragment>

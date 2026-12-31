@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 import {Icon} from "@iconify/react";
 import {grayColor} from "../../utils/colors";
 
-const Breadcrumb = ({label, link, isFirst, isLast}) => {
+const Breadcrumb = ({label, link, isLast}) => {
 
     return (
         <li
@@ -32,7 +32,6 @@ const Breadcrumb = ({label, link, isFirst, isLast}) => {
 Breadcrumb.propTypes = {
     label: PropTypes.string.isRequired,
     link: PropTypes.string,
-    isFirst: PropTypes.bool,
     isLast: PropTypes.bool,
 };
 

@@ -3,38 +3,41 @@ import PropTypes from 'prop-types';
 import InputHidden from "./InputHidden.jsx";
 import useTranslation from "../../hooks/useTranslation.jsx";
 
+const ORDER_BY_VALUES = [
+    {label: 'Date', value: 'date'},
+    {label: 'Menu Order', value: 'menu_order'},
+    {label: 'Title', value: 'title'},
+    {label: 'Modified', value: 'modified'},
+    {label: 'Random', value: 'rand'},
+    {label: 'ID', value: 'ID'},
+    {label: 'Author', value: 'author'},
+    {label: 'Comment Count', value: 'comment_count'},
+    {label: 'Name', value: 'name'},
+    {label: 'Parent', value: 'parent'},
+];
+
+const ORDER_DIRECTION_VALUES = [
+    {label: 'Ascending', value: 'ASC'},
+    {label: 'Descending', value: 'DESC'},
+];
+
+const renderOption = ({label, value}) => (
+    <option key={value} value={value}>
+        {useTranslation(label)}
+    </option>
+);
+
 const SortingElements = ({id, register, setValue, defaultValue, description}) => {
 
     const orderByRef = useRef(null);
     const orderDirectionRef = useRef(null);
 
-    const orderByValues = [
-        {label: 'Date', value: 'date'},
-        {label: 'Menu Order', value: 'menu_order'},
-        {label: 'Title', value: 'title'},
-        {label: 'Modified', value: 'modified'},
-        {label: 'Random', value: 'rand'},
-        {label: 'ID', value: 'ID'},
-        {label: 'Author', value: 'author'},
-        {label: 'Comment Count', value: 'comment_count'},
-        {label: 'Name', value: 'name'},
-        {label: 'Parent', value: 'parent'},
-    ];
-
-    const orderDirectionValues = [
-        {label: 'Ascending', value: 'ASC'},
-        {label: 'Descending', value: 'DESC'},
-    ];
-
     const onChangeCapture = () => {
         const orderBy = orderByRef.current.value;
         const direction = orderDirectionRef.current.value;
 
-        if(orderDirectionRef && direction){
-            setValue(id, {
-                orderBy: orderBy,
-                direction: direction,
-            });
+        if(direction){
+            setValue(id, {orderBy, direction});
         }
     };
 
@@ -52,17 +55,10 @@ const SortingElements = ({id, register, setValue, defaultValue, description}) =>
                         data-testid={`orderBy-${id}`}
                         className="form-control"
                         onChangeCapture={onChangeCapture}
-                        defaultValue={defaultValue && defaultValue.orderBy ? defaultValue.orderBy : 'date'}
+                        defaultValue={defaultValue?.orderBy || 'date'}
                     >
                         <option value="">{useTranslation("Select")}</option>
-                        {orderByValues.map((item) => (
-                            <option
-                                key={item.value}
-                                value={item.value}
-                            >
-                                {useTranslation(item.label)}
-                            </option>
-                        ))}
+                        {ORDER_BY_VALUES.map(renderOption)}
                     </select>
                 </div>
                 <div className="acpt-select w-50">
@@ -71,17 +67,10 @@ const SortingElements = ({id, register, setValue, defaultValue, description}) =>
                         data-testid={`direction-${id}`}
                         className="form-control"
                         onChangeCapture={onChangeCapture}
-                        defaultValue={defaultValue && defaultValue.direction ? defaultValue.direction : 'DESC'}
+                        defaultValue={defaultValue?.direction || 'DESC'}
                     >
                         <option value="">{useTranslation("Select")}</option>
-                        {orderDirectionValues.map((item) => (
-                            <option
-                                key={item.value}
-                                value={item.value}
-                            >
-                                {useTranslation(item.label)}
-                            </option>
-                        ))}
+                        {ORDER_DIRECTION_VALUES.map(renderOption)}
                     </select>
                 </div>
             </div>

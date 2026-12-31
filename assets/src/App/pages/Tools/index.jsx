@@ -79,28 +79,11 @@ const Tools = () => {
             ]}
         >
             <div className="grid grid-3 s-24 md-24">
-                {items.map((item, i) => (
+                {items.map(item => (
                     item.link === "health-check" ? (
-                        <ToolCard
-                            key={`tool_card_${i}`}
-                            title={item.title}
-                            color={item.color}
-                            header={item.header}
-                            description={item.description}
-                            icon={item.icon}
-                            link={item.link}
-                            textLink={item.textLink}
-                        />
+                        <ToolCard key={item.link} {...item} />
                     ) : (
-                        <LockedToolCard
-                            key={`tool_card_${i}`}
-                            title={item.title}
-                            color={item.color}
-                            header={item.header}
-                            description={item.description}
-                            icon={item.icon}
-                            link={item.link}
-                        />
+                        <LockedToolCard key={item.link} {...item} />
                     )
                 ))}
             </div>

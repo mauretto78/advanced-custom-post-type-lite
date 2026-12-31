@@ -5,7 +5,7 @@ import Button from "../../../../components/Button";
 import {styleVariants} from "../../../../constants/styles";
 import {useDispatch} from "react-redux";
 import {useFormContext} from "react-hook-form";
-import {deleteAllFields, deselectAllElements} from "../../../../redux/reducers/productDataFieldsStateSlice";
+import {deleteAllFields} from "../../../../redux/reducers/productDataFieldsStateSlice";
 
 const DeleteAllFieldsModal = () => {
 
@@ -21,7 +21,6 @@ const DeleteAllFieldsModal = () => {
             title={useTranslation('Confirm deleting all')}
             onConfirm={() => {
                 dispatch(deleteAllFields());
-                dispatch(deselectAllElements());
                 setValue("fields", []);
             }}
             onCancel={() => {}}

@@ -1936,6 +1936,43 @@ select.acpt-select2 {
     margin-right: var(--acpt-spacing);
 }
 
+/* Address field with the map hidden */
+.acpt-address-autocomplete-wrapper {
+    position: relative;
+}
+
+.acpt-address-suggestions {
+    position: absolute;
+    z-index: 1010; /* above the map of another field: Leaflet goes up to 1000 */
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 260px;
+    margin: -8px 0 0; /* the input has a bottom margin */
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    background: var(--acpt-color-white);
+    border: var(--acpt-border-thickness) solid var(--acpt-color-light-gray);
+    border-radius: var(--acpt-border-radius);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+}
+
+.acpt-address-suggestions li {
+    margin: 0;
+    padding: var(--acpt-half-spacing) var(--acpt-spacing);
+    cursor: pointer;
+}
+
+.acpt-address-suggestions li:hover {
+    background-color: var(--acpt-color-pale-gray);
+}
+
+.acpt-address-suggestions li[aria-selected="true"] {
+    background-color: var(--acpt-color-primary);
+    color: var(--acpt-color-white);
+}
+
 /*========== HELPERS ==========*/
 
 .mb-4 {

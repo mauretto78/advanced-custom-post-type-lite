@@ -23,6 +23,11 @@ import {isRTLOrientation, refreshPage} from "../../utils/misc.jsx";
 
 const defaultIsSelectable = () => true;
 
+const SUCCESS_MESSAGES = {
+    delete: "Record successfully deleted.",
+    duplicate: "Record successfully duplicated.",
+};
+
 const Table = ({
        columns,
        data,
@@ -82,23 +87,27 @@ const Table = ({
         }));
     }, [data, getRowKey, isSelectable]);
 
+    /**
+     * The `elements` form value with every selectable row checked or unchecked
+     */
+    const selectionValues = (checked) => Object.fromEntries(
+        rows.filter(({selectable}) => selectable).map(({key}) => [key, checked])
+    );
+
+    const resetSelection = () => {
+        methods.resetField("elements");
+        methods.resetField("action");
+    };
+
     // -----------------------------
     // Init form state
     // -----------------------------
     useEffect(() => {
         if (!rows.length) return;
 
-        const values = {};
-
-        rows.forEach(({ key, selectable }) => {
-            if (selectable) {
-                values[key] = false;
-            }
-        });
-
         methods.reset({
             ...methods.getValues(),
-            elements: values
+            elements: selectionValues(false)
         });
     }, [rows]);
 
@@ -167,24 +176,12 @@ const Table = ({
 
     }, [rows]);
 
-    const handleSelectAll = useCallback((checked) => {
-
-        const values = {};
-
-        rows.forEach(({ key, selectable }) => {
-            if (selectable) {
-                values[key] = checked;
-            }
-        });
-
-        methods.setValue("elements", values);
-
-    }, [rows]);
+    const handleSelectAll = (checked) => methods.setValue("elements", selectionValues(checked));
 
     // -----------------------------
     // Bulk submit
     // -----------------------------
-    const executeAjaxAction = async (action, formData) => {
+    const executeAjaxAction = async (formData) => {
 
         const res = await wpAjaxRequest(
             "bulkActionsAction",
@@ -198,56 +195,35 @@ const Table = ({
 
         if (res.data !== undefined && res.filename) {
             download(res.filename, res.data);
-            methods.resetField("elements");
-            methods.resetField("action");
+            resetSelection();
             return;
         }
 
-        if (action === "delete") {
-            setCookieMessage("Record successfully deleted.");
+        if (SUCCESS_MESSAGES[formData.action]) {
+            setCookieMessage(SUCCESS_MESSAGES[formData.action]);
         }
 
-        if (action === "duplicate") {
-            setCookieMessage("Record successfully duplicated.");
-        }
-
-        methods.resetField("elements");
-        methods.resetField("action");
-
+        resetSelection();
         scrollToTop();
         refreshPage();
     };
 
     const onSubmit = async (formData) => {
 
-        const action = formData.action;
-
-        if (!action) return;
-
-        if (!Object.keys(BULK_ACTIONS_MAP).includes(action)) {
+        if (!Object.keys(BULK_ACTIONS_MAP).includes(formData.action)) {
             return;
         }
 
         formData.belongsTo = belongsTo;
 
         try {
-
-            switch (action) {
-
-                case "hide":
-                    hideElements(formData);
-                    document.dispatchEvent(
-                        new Event("hideElement")
-                    );
-
-                    methods.resetField("elements");
-                    methods.resetField("action");
-                    break;
-
-                default:
-                    await executeAjaxAction(action, formData);
+            if (formData.action === "hide") {
+                hideElements(formData);
+                document.dispatchEvent(new Event("hideElement"));
+                resetSelection();
+            } else {
+                await executeAjaxAction(formData);
             }
-
         } catch (error) {
             console.error(error);
             toast.error(
@@ -264,9 +240,7 @@ const Table = ({
             <div className="flex-column s-24">
                 <SearchComponent />
 
-                {noRecordsElement ? (
-                    noRecordsElement
-                ) : (
+                {noRecordsElement || (
                     <Alert style={styleVariants.WARNING}>
                         {useTranslation("No records found.")}
                     </Alert>
@@ -300,45 +274,30 @@ const Table = ({
                                                 ref={selectAllRef}
                                                 type="checkbox"
                                                 id="all"
-                                                onChange={(e) =>
-                                                    handleSelectAll(
-                                                        e.target.checked
-                                                    )
-                                                }
+                                                onChange={(e) => handleSelectAll(e.target.checked)}
                                             />
                                             <span />
                                         </label>
                                     </th>
-                                    {columns.map((column) => (
-                                        <th
-                                            key={column.key}
-                                            width={column.width || ""}
-                                            className={
-                                                column.key &&
-                                                column.sortable
-                                                    ? "sortable cursor-pointer"
-                                                    : ""
-                                            }
-                                            onClick={() => {
-                                                if (
-                                                    column.key &&
-                                                    column.sortable
-                                                ) {
-                                                    setSort(column.key);
-                                                }
-                                            }}
-                                        >
-                                            {column.cell}
+                                    {columns.map(({key, width, cell, sortable}) => {
 
-                                            {column.key === sortKey && (
-                                                <span>
-                                                    {sortOrder === "asc"
-                                                        ? " ↑"
-                                                        : " ↓"}
-                                                </span>
-                                            )}
-                                        </th>
-                                    ))}
+                                        const isSortable = key && sortable;
+
+                                        return (
+                                            <th
+                                                key={key}
+                                                width={width || ""}
+                                                className={isSortable ? "sortable cursor-pointer" : ""}
+                                                onClick={() => isSortable && setSort(key)}
+                                            >
+                                                {cell}
+
+                                                {key === sortKey && (
+                                                    <span>{sortOrder === "asc" ? " ↑" : " ↓"}</span>
+                                                )}
+                                            </th>
+                                        );
+                                    })}
                                 </tr>
                             </thead>
                             <tbody>

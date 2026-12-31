@@ -13,16 +13,18 @@ import {metaTypes} from "../constants/metaTypes.jsx";
 // their own declaration runs, so referencing a not-yet-declared shape throws
 // "Cannot access '...' before initialization" at module load time.
 
+const anyValueProp = PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool, PropTypes.array, PropTypes.object]);
+
 export const advancedOptionProps = {
     id: PropTypes.string.isRequired,
     key: PropTypes.string.isRequired,
-    value: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool, PropTypes.array, PropTypes.object]).isRequired,
+    value: anyValueProp.isRequired,
 };
 
 export const optionProps = {
     id: PropTypes.string.isRequired,
     label: PropTypes.string.isRequired,
-    value: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool, PropTypes.array, PropTypes.object]).isRequired,
+    value: anyValueProp.isRequired,
     sort: PropTypes.number,
     isDefault: PropTypes.bool,
 };
@@ -78,7 +80,7 @@ export const metaFieldProps = {
     filterableInAdmin: PropTypes.bool,
     quickEdit: PropTypes.bool,
     sort: PropTypes.number,
-    defaultValue: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.bool, PropTypes.array, PropTypes.object]),
+    defaultValue: anyValueProp,
     advancedOptions: PropTypes.arrayOf(PropTypes.shape(advancedOptionProps)),
     validationRules: PropTypes.array,
     visibilityConditions: PropTypes.array,

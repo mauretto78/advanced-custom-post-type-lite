@@ -31,3 +31,15 @@ export const MAX_WIDTH_CLASSNAME = "text-ellipsis max-w-120px";
  */
 export const maxWidthClassName = (string) =>
     mbStrLength(string) > MAX_WIDTH_CHAR_THRESHOLD ? MAX_WIDTH_CLASSNAME : "";
+
+/**
+ * Icon width (px) inside a button of the given size.
+ *
+ * @param {string} size
+ * @return {number}
+ */
+export const buttonIconWidth = (size) => {
+    if (size === 'xs') return 14;
+    if (size === 'sm') return 16;
+    return 18;
+};

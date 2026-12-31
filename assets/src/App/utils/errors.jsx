@@ -18,3 +18,12 @@ export const getErrorMessage = (err, fallback = "Unknown error") => {
 
     return fallback;
 };
+
+/**
+ * The error of a save or delete action that didn't succeed: the server answered `{success: false, error}`,
+ * or the request failed, and then the payload is the message itself (see createAjaxThunk).
+ *
+ * @param {object|string} payload
+ * @returns {string}
+ */
+export const getPayloadError = (payload) => payload?.error || getErrorMessage(payload);

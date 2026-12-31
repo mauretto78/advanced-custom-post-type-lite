@@ -17,10 +17,8 @@ import {htmlspecialcharsDecode} from "../utils/strings";
 const replaceArgs = (string, args) => {
     let result = string;
 
-    if(args !== null && typeof args !== 'undefined'){
-        for (const key in args) {
-            result = result.replace("{{"+key+"}}", args[key]);
-        }
+    for (const key in args) {
+        result = result.replace("{{"+key+"}}", args[key]);
     }
 
     return result;
@@ -28,28 +26,12 @@ const replaceArgs = (string, args) => {
 
 const useTranslation = (string, args) => {
 
-    if(document.globals){
+    const globals = document.globals ? document.globals.globals : undefined;
+    const translations = globals === undefined ? undefined : globals.translations;
+    const translated = translations === undefined ? undefined : translations[string];
+    const isTranslated = translated !== undefined && translated !== '';
 
-        const settings = document.globals;
-
-        if(typeof settings.globals === 'undefined'){
-            return replaceArgs(string, args);
-        }
-
-        const translations = settings.globals.translations;
-
-        if(typeof translations === 'undefined'){
-            return replaceArgs(string, args);
-        }
-
-        if(typeof translations[string] !== 'undefined' && translations[string] !== ''){
-            return replaceArgs(htmlspecialcharsDecode(translations[string]), args);
-        }
-
-        return replaceArgs(string, args);
-    }
-
-    return replaceArgs(string, args);
+    return replaceArgs(isTranslated ? htmlspecialcharsDecode(translated) : string, args);
 };
 
 export default useTranslation;

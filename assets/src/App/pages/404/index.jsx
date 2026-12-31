@@ -5,7 +5,6 @@ import useTranslation from "../../hooks/useTranslation";
 import Alert from "../../components/Alert";
 import {styleVariants} from "../../constants/styles";
 
-
 const PageNotFound = () => {
 
     return (

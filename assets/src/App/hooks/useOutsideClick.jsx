@@ -1,7 +1,13 @@
 import {useEffect} from "react";
 import {isIterable} from "../utils/objects";
 
-export const useOutsideClick = (refs, callback) => {
+/**
+ * @param {React.RefObject[]} refs
+ * @param {function} callback
+ * @param {boolean} enabled pass false while there is nothing to close: the document listener is
+ *                          registered again on every render, which adds up with one per list row
+ */
+export const useOutsideClick = (refs, callback, enabled = true) => {
 
     const handleOutsideTitleBoxClick = e => {
 
@@ -12,26 +18,20 @@ export const useOutsideClick = (refs, callback) => {
         // Ignore clicks inside modals or overlays
         if (e.target.closest('.acpt-overlay')) return;
 
-        let matches = 0;
+        const isInside = isIterable(refs) && refs.some((ref) => ref?.current?.contains(e.target));
 
-        if (isIterable(refs)) {
-            refs.map((ref) => {
-                if (ref && ref.current && ref.current.contains(e.target)) {
-                    matches++;
-                }
-            });
-        }
-
-        if (matches === 0 && typeof callback === 'function') {
+        if (!isInside && typeof callback === 'function') {
             callback();
         }
     };
 
     useEffect(() => {
+        if (!enabled) return;
+
         document.addEventListener("mousedown", handleOutsideTitleBoxClick);
 
         return () => {
             document.removeEventListener("mousedown", handleOutsideTitleBoxClick);
         };
-    }, [refs]);
+    }, [refs, enabled]);
 };

@@ -23,23 +23,17 @@ const FieldPanelElement = ({field}) => {
     });
 
     const handleClick = () => {
-        let boxes = group.boxes ?? [];
-        let targetBoxId;
+        const boxes = group.boxes ?? [];
         let targetBox;
 
         if (boxes.length === 0) {
-            const newBox = createBox(0);
-            dispatch(addBox(newBox));
-            targetBoxId = newBox.id;
-            targetBox   = newBox;
-        } else if (activeBox?.id) {
-            targetBoxId = activeBox.id;
-            targetBox   = boxes.find(b => b.id === targetBoxId);
+            targetBox = createBox(0);
+            dispatch(addBox(targetBox));
         } else {
-            targetBox   = boxes[boxes.length - 1];
-            targetBoxId = targetBox.id;
+            targetBox = activeBox?.id ? boxes.find(b => b.id === activeBox.id) : boxes[boxes.length - 1];
         }
 
+        const targetBoxId = targetBox?.id ?? activeBox.id;
         const newField = createField(field.value, targetBoxId);
         dispatch(addField({boxId: targetBoxId, parentFieldId: null, parentBlockId: null, field: newField}));
 

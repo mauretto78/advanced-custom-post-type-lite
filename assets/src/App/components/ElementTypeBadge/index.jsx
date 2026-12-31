@@ -6,22 +6,23 @@ import useTranslation from "../../hooks/useTranslation";
 
 const ElementTypeBadge = ({element}) => {
 
-    let variant;
-    let label;
-
     if(!element){
         return null;
     }
 
-    if(element.id && element.id === 'user_meta') {
+    let variant;
+    let label;
+
+    if(element.id === 'user_meta') {
         variant = styleVariants.DANGER;
         label = useTranslation("User");
     } else if(element.parentSlug){
         variant = styleVariants.WARNING;
         label = useTranslation("Child");
     } else if(element.children){
-        variant = (element.children.length > 0 || element.parentId === null) ? styleVariants.SECONDARY : styleVariants.WARNING;
-        label = useTranslation((element.children.length > 0 || element.parentId === null) ? "Parent" : "Child");
+        const isParent = element.children.length > 0 || element.parentId === null;
+        variant = isParent ? styleVariants.SECONDARY : styleVariants.WARNING;
+        label = isParent ? useTranslation("Parent") : useTranslation("Child");
     } else if(element.isNative){
         variant = styleVariants.SECONDARY;
         label = useTranslation("Native");
@@ -31,14 +32,6 @@ const ElementTypeBadge = ({element}) => {
     } else {
         variant = styleVariants.PRIMARY;
         label = useTranslation("Custom");
-    }
-
-    if(!variant){
-        return null;
-    }
-
-    if(!label){
-        return null;
     }
 
     return (

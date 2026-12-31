@@ -1,20 +1,15 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 
-const InputHidden = ({id, value, register}) => {
-
-    return (
-        <React.Fragment>
-            <input
-                id={id}
-                name={id}
-                type="hidden"
-                value={value ? value : ''}
-                {...register(id)}
-            />
-        </React.Fragment>
-    );
-};
+const InputHidden = ({id, value, register}) => (
+    <input
+        id={id}
+        name={id}
+        type="hidden"
+        value={value || ''}
+        {...register(id)}
+    />
+);
 
 InputHidden.propTypes = {
     id: PropTypes.string.isRequired,

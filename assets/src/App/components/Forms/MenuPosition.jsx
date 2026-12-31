@@ -5,6 +5,32 @@ import InputHidden from "./InputHidden";
 import {sizes} from "../../constants/forms.jsx";
 import {stripHtml} from "../../utils/strings.jsx";
 
+/**
+ * Describe a menu position as "before" or "after" one of the existing menu items.
+ *
+ * @param {string|number|null} value
+ * @return {{position: string|null, menu: string|null}}
+ */
+const closestMenuItem = (value) => {
+
+    if(value){
+        const position = parseInt(value);
+        const keys = Object.keys(document.globals.menu);
+
+        for (const key of keys) {
+            if(parseInt(key) + 1 === position) return {position: 'after', menu: key};
+            if(parseInt(key) - 1 === position) return {position: 'before', menu: key};
+        }
+
+        const index = keys.findIndex((key) => parseInt(key) === position);
+
+        if(keys[index + 1]) return {position: 'before', menu: keys[index + 1]};
+        if(keys[index - 1]) return {position: 'after', menu: keys[index - 1]};
+    }
+
+    return {position: null, menu: null};
+};
+
 const MenuPosition = ({id, size = "default", register, setValue, defaultValue, description}) => {
 
     const positionRef = useRef(null);
@@ -20,78 +46,7 @@ const MenuPosition = ({id, size = "default", register, setValue, defaultValue, d
         }
     };
 
-    /**
-     *
-     * @return {[]}
-     */
-    const menuItems = () => {
-
-        let menu = [];
-
-        for (const [key, value] of Object.entries(document.globals.menu)) {
-            menu.push({
-                label: (value[0] !== '' ? stripHtml(value[0]) : '----'),
-                value: key
-            });
-        }
-
-        return menu;
-    };
-
-    /**
-     *
-     * @return {{position: null, menu: null}}
-     */
-    const defaultPositionValues = () => {
-
-        if(!defaultValue){
-            return {
-                position: null,
-                menu: null
-            }
-        }
-
-        const defaultValueInt = parseInt(defaultValue);
-
-        for (const [key, values] of Object.entries(document.globals.menu)) {
-
-            if((parseInt(key) + 1) === defaultValueInt){
-                return {
-                    position: 'after',
-                    menu: key
-                }
-            }
-
-            if((parseInt(key) - 1) === defaultValueInt){
-                return {
-                    position: 'before',
-                    menu: key
-                }
-            }
-        }
-
-        const menuItems = Object.keys(document.globals.menu);
-        const menuIndex = menuItems.findIndex((i) => parseInt(i) === parseInt(defaultValue));
-
-        if(Object.entries(document.globals.menu)[menuIndex+1]){
-            return {
-                position: 'before',
-                menu: Object.entries(document.globals.menu)[menuIndex+1][0]
-            }
-        }
-
-        if(Object.entries(document.globals.menu)[menuIndex-1]){
-            return {
-                position: 'after',
-                menu: Object.entries(document.globals.menu)[menuIndex-1][0]
-            }
-        }
-
-        return {
-            position: null,
-            menu: null
-        }
-    };
+    const {position: defaultPosition, menu: defaultMenu} = closestMenuItem(defaultValue);
 
     return (
         <React.Fragment>
@@ -107,7 +62,7 @@ const MenuPosition = ({id, size = "default", register, setValue, defaultValue, d
                         data-testid={`position-${id}`}
                         className={`form-control ${size}`}
                         onChangeCapture={onChangeCapture}
-                        defaultValue={defaultPositionValues().position}
+                        defaultValue={defaultPosition}
                     >
                         <option value="">{useTranslation("Select")}</option>
                         <option value="after">{useTranslation("After")}</option>
@@ -120,15 +75,12 @@ const MenuPosition = ({id, size = "default", register, setValue, defaultValue, d
                         data-testid={`menu-${id}`}
                         className={`form-control ${size}`}
                         onChangeCapture={onChangeCapture}
-                        defaultValue={defaultPositionValues().menu}
+                        defaultValue={defaultMenu}
                     >
                         <option value="">{useTranslation("Select")}</option>
-                        {menuItems().map((item) => (
-                            <option
-                                key={item.value}
-                                value={item.value}
-                            >
-                                {item.label}
+                        {Object.entries(document.globals.menu).map(([key, item]) => (
+                            <option key={key} value={key}>
+                                {item[0] !== '' ? stripHtml(item[0]) : '----'}
                             </option>
                         ))}
                     </select>
@@ -146,7 +98,7 @@ MenuPosition.propTypes = {
     id: PropTypes.string.isRequired,
     // A round trip through RHF's native hidden <input> (InputHidden below)
     // returns a string even though it was seeded as a number -- comparisons
-    // in defaultPositionValues() above coerce with parseInt().
+    // in closestMenuItem() above coerce with parseInt().
     defaultValue: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
     description: PropTypes.string,
     setValue: PropTypes.func.isRequired,

@@ -1,8 +1,6 @@
 import {createSlice} from '@reduxjs/toolkit';
-import {cloneBox, cloneField} from "../../utils/cloners";
-import {getElementIds, getUniqueFieldName} from "../../utils/fields";
-import {savedIsClosed} from "../../utils/localStorage";
-import {flattenFields} from "../../utils/flattenFields";
+import {getUniqueFieldName} from "../../utils/fields";
+import {fieldAndDescendantIds, hydrateFormBoxes} from "../../utils/flattenFields";
 
 /**
  * ****************************************************
@@ -13,9 +11,31 @@ const initialState = {
     group: {},
     activeElement: null,  // { id, boxId, boxIndex, fieldIndex, parentFieldId, parentFieldIndex, parentBlockId }
     activeBox: null,      // { id, index }
-    selectedElements: [],
-    selectedElementsType: null,
-    closedElements: []
+};
+
+/**
+ * ****************************************************
+ * Helpers
+ * ****************************************************
+ */
+const findBox = (state, boxId) => state.group.boxes.find((b) => b.id === boxId);
+
+const findField = (state, boxId, fieldId) => findBox(state, boxId)?.fields.find(f => f.id === fieldId);
+
+/**
+ * Add an item to a list of a box or field (options, validationRules, ...). Nothing happens without owner.
+ */
+const addToList = (owner, list, item) => {
+    if(owner){
+        if(!owner[list]) owner[list] = [];
+        owner[list].push(item);
+    }
+};
+
+const removeFromList = (owner, list, id) => {
+    if(owner?.[list]){
+        owner[list] = owner[list].filter(item => item.id !== id);
+    }
 };
 
 /**
@@ -30,130 +50,72 @@ export const metaStateSlice = createSlice({
     reducers: {
         addBelong: (state, action) => {
             if(action.payload){
-                const {belong} = action.payload;
-
-                if(!state.group.belongs){
-                    state.group.belongs = [];
-                }
+                addToList(state.group, 'belongs', action.payload.belong);
 
                 if(!state.group.boxes){
                     state.group.boxes = [];
                 }
-
-                state.group = {
-                    ...state.group,
-                    belongs: [...state.group.belongs, belong]
-                };
             }
         },
         addBlock: (state, action) => {
             if(action.payload){
                 const {boxId, parentFieldId, block} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === parentFieldId);
-                if(field){
-                    if(!field.blocks) field.blocks = [];
-                    field.blocks.push(block);
-                }
+                addToList(findField(state, boxId, parentFieldId), 'blocks', block);
             }
         },
         addBox: (state, action) => {
             if(action.payload){
-                if(!state.group.boxes){
-                    state.group.boxes = [];
-                }
-
-                state.group = {
-                    ...state.group,
-                    boxes: [...state.group.boxes, action.payload]
-                };
+                addToList(state.group, 'boxes', action.payload);
             }
         },
         addBoxConditionalRenderingElement: (state, action) => {
             if(action.payload){
                 const {boxId, element} = action.payload;
-                const boxIndex =  state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-
-                if(!state.group.boxes[boxIndex].visibilityConditions) state.group.boxes[boxIndex].visibilityConditions = [];
-                state.group.boxes[boxIndex].visibilityConditions.push(element);
+                addToList(findBox(state, boxId), 'visibilityConditions', element);
             }
         },
         addField: (state, action) => {
             if(action.payload){
                 const {boxId, parentFieldId, parentBlockId, field} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
+                const box = findBox(state, boxId);
+                if(!box) return;
 
-                const newField = {
+                box.fields.push({
                     ...field,
-                    name: getUniqueFieldName(field.name, state.group.boxes[boxIndex].fields),
+                    name: getUniqueFieldName(field.name, box.fields),
                     parentId: parentFieldId || null,
                     blockId: parentBlockId || null,
-                };
-
-                state.group.boxes[boxIndex].fields.push(newField);
+                });
             }
         },
         addOption: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, option} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field){
-                    if(!field.options) field.options = [];
-                    field.options.push(option);
-                }
+                addToList(findField(state, boxId, fieldId), 'options', option);
             }
         },
         addConditionalRenderingElement: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, element} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field){
-                    if(!field.visibilityConditions) field.visibilityConditions = [];
-                    field.visibilityConditions.push(element);
-                }
+                addToList(findField(state, boxId, fieldId), 'visibilityConditions', element);
             }
         },
         addValidationRule: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, rule} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field){
-                    if(!field.validationRules) field.validationRules = [];
-                    field.validationRules.push(rule);
-                }
+                addToList(findField(state, boxId, fieldId), 'validationRules', rule);
             }
         },
         addPermission: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, permission} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field){
-                    if(!field.permissions) field.permissions = [];
-                    field.permissions.push(permission);
-                }
+                addToList(findField(state, boxId, fieldId), 'permissions', permission);
             }
         },
         deleteAllBoxes: (state) => {
-            state.group = {
-                ...state.group,
-                boxes: []
-            };
-
+            state.group.boxes = [];
             state.activeBox = null;
             state.activeElement = null;
-            state.selectedElements = [];
-            state.selectedElementsType = null;
         },
         deleteBelong: (state, action) => {
             if(action.payload){
@@ -165,162 +127,79 @@ export const metaStateSlice = createSlice({
         deleteBlock: (state, action) => {
             if(action.payload){
                 const {boxId, parentFieldId, blockId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
+                const box = findBox(state, boxId);
+                if(!box) return;
 
-                state.selectedElements = [];
-                state.selectedElementsType = null;
-
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === parentFieldId);
-                if(field && field.blocks){
-                    field.blocks = field.blocks.filter(b => b.id !== blockId);
-                }
+                removeFromList(findField(state, boxId, parentFieldId), 'blocks', blockId);
                 // Also remove any fields that belonged to this block
-                state.group.boxes[boxIndex].fields = state.group.boxes[boxIndex].fields.filter(f => f.blockId !== blockId);
+                box.fields = box.fields.filter(f => f.blockId !== blockId);
             }
         },
         deleteBox: (state, action) => {
             if(action.payload){
-                state.group = {
-                    ...state.group,
-                    boxes: state.group.boxes ? state.group.boxes.filter((b) => b.id !== action.payload) : []
-                };
-
+                state.group.boxes = (state.group.boxes || []).filter((b) => b.id !== action.payload);
                 state.activeBox = null;
-                state.selectedElements = [];
-                state.selectedElementsType = null;
             }
         },
         deleteBoxConditionalRenderingElement: (state, action) => {
             if(action.payload){
                 const {boxId, elementId} = action.payload;
-                const boxIndex =  state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-
-                if(!state.group.boxes[boxIndex].visibilityConditions) return;
-
-                state.group.boxes[boxIndex].visibilityConditions = state.group.boxes[boxIndex].visibilityConditions.filter(el => el.id !== elementId);
+                removeFromList(findBox(state, boxId), 'visibilityConditions', elementId);
             }
         },
         deleteConditionalRenderingElement: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, elementId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field && field.visibilityConditions){
-                    field.visibilityConditions = field.visibilityConditions.filter(el => el.id !== elementId);
-                }
+                removeFromList(findField(state, boxId, fieldId), 'visibilityConditions', elementId);
             }
         },
         deleteField: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
+                const box = findBox(state, boxId);
+                if(!box) return;
 
                 if(state.activeElement?.id === fieldId){
                     state.activeElement = null;
                 }
 
-                state.selectedElements = [];
-                state.selectedElementsType = null;
-
-                // Cascade delete: remove field and all descendants
+                // Cascade delete: remove the field and all its descendants, through their
+                // parent field or the block of a removed field
                 const idsToRemove = new Set([fieldId]);
-                let changed = true;
-                while(changed){
-                    changed = false;
-                    state.group.boxes[boxIndex].fields.forEach(f => {
-                        if(!idsToRemove.has(f.id)){
-                            // Direct child (parentId match)
-                            if(f.parentId && idsToRemove.has(f.parentId)){
-                                idsToRemove.add(f.id);
-                                changed = true;
-                            }
-                            // Block field (blockId belongs to a block of a removed field)
-                            if(f.blockId){
-                                state.group.boxes[boxIndex].fields.forEach(parent => {
-                                    if(idsToRemove.has(parent.id) && parent.blocks){
-                                        parent.blocks.forEach(block => {
-                                            if(block.id === f.blockId){
-                                                idsToRemove.add(f.id);
-                                                changed = true;
-                                            }
-                                        });
-                                    }
-                                });
-                            }
+                let previousSize;
+
+                do {
+                    previousSize = idsToRemove.size;
+                    const removedBlockIds = new Set(
+                        box.fields.filter(f => idsToRemove.has(f.id)).flatMap(f => f.blocks ?? []).map(b => b.id)
+                    );
+
+                    box.fields.forEach(f => {
+                        if((f.parentId && idsToRemove.has(f.parentId)) || (f.blockId && removedBlockIds.has(f.blockId))){
+                            idsToRemove.add(f.id);
                         }
                     });
-                }
+                } while(idsToRemove.size > previousSize);
 
-                state.group.boxes[boxIndex].fields = state.group.boxes[boxIndex].fields.filter(f => !idsToRemove.has(f.id));
+                box.fields = box.fields.filter(f => !idsToRemove.has(f.id));
             }
         },
         deleteOption: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, optionId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field && field.options){
-                    field.options = field.options.filter(o => o.id !== optionId);
-                }
+                removeFromList(findField(state, boxId, fieldId), 'options', optionId);
             }
         },
         deleteValidationRule: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, ruleId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field && field.validationRules){
-                    field.validationRules = field.validationRules.filter(r => r.id !== ruleId);
-                }
+                removeFromList(findField(state, boxId, fieldId), 'validationRules', ruleId);
             }
         },
         deletePermission: (state, action) => {
             if(action.payload){
                 const {boxId, fieldId, permissionId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field && field.permissions){
-                    field.permissions = field.permissions.filter(p => p.id !== permissionId);
-                }
-            }
-        },
-        deselectAllElements: (state, action) => {
-            state.selectedElements = [];
-            state.selectedElementsType = null;
-        },
-        hideElement: (state, action) => {
-            if(action.payload){
-                const {id} = action.payload;
-
-                if(!state.closedElements.includes(id)){
-                    state.closedElements.push(id);
-                }
-            }
-        },
-        duplicateBox: (state, action) => {
-            if(action.payload){
-                state.group = {
-                    ...state.group,
-                    boxes: [...state.group.boxes, cloneBox(action.payload)]
-                };
-            }
-        },
-        duplicateField: (state, action) => {
-            if(action.payload){
-                const {boxId, field} = action.payload;
-                const boxIndex =  state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-
-                const {...box} =  state.group.boxes.filter((b) => b.id === boxId)[0];
-                box.fields.push(cloneField(boxId, field));
-                state.group.boxes[boxIndex] = box;
+                removeFromList(findField(state, boxId, fieldId), 'permissions', permissionId);
             }
         },
         hydrateState: (state, action) => {
@@ -328,21 +207,11 @@ export const metaStateSlice = createSlice({
                 const payload = {...action.payload};
 
                 // Flatten nested children/block-fields into flat box.fields
-                if(payload.boxes && Array.isArray(payload.boxes)){
-                    payload.boxes = payload.boxes.map(box => ({
-                        ...box,
-                        fields: flattenFields(box.fields ?? [])
-                    }));
+                if(Array.isArray(payload.boxes)){
+                    payload.boxes = hydrateFormBoxes(payload.boxes);
                 }
 
                 state.group = payload;
-
-                const ids = getElementIds(state.group.boxes);
-                ids.map((id) => {
-                    if(savedIsClosed(id) && !state.closedElements.includes(id)){
-                        state.closedElements.push(id);
-                    }
-                });
             }
         },
         setActiveBox: (state, action) => {
@@ -361,9 +230,7 @@ export const metaStateSlice = createSlice({
         setBlocks: (state, action) => {
             if(action.payload){
                 const {boxId, sortedBlocks, parentFieldId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === parentFieldId);
+                const field = findField(state, boxId, parentFieldId);
                 if(field){
                     field.blocks = sortedBlocks;
                 }
@@ -371,57 +238,32 @@ export const metaStateSlice = createSlice({
         },
         setBoxes: (state, action) => {
             if(action.payload){
-                state.group = {
-                    ...state.group,
-                    boxes: action.payload
-                };
+                state.group.boxes = action.payload;
             }
         },
         setFields: (state, action) => {
             if(action.payload){
                 const {boxId, sortedFields, parentFieldId, parentBlockId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
+                const box = findBox(state, boxId);
+                if(!box) return;
 
                 // Replace only the fields matching the given parent scope
-                const otherFields = state.group.boxes[boxIndex].fields.filter(f => {
+                const otherFields = box.fields.filter(f => {
                     if(parentBlockId) return f.blockId !== parentBlockId;
                     if(parentFieldId) return !(f.parentId === parentFieldId && !f.blockId);
                     // Root level: keep nested fields, replace root ones
                     return !!(f.parentId || f.blockId);
                 });
 
-                state.group.boxes[boxIndex].fields = [...otherFields, ...sortedFields];
-            }
-        },
-        setOptions: (state, action) => {
-            if(action.payload){
-                const {boxId, fieldId, sortedOptions} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const field = state.group.boxes[boxIndex].fields.find(f => f.id === fieldId);
-                if(field){
-                    field.options = sortedOptions;
-                }
-            }
-        },
-        showElement: (state, action) => {
-            if(action.payload){
-                const {id} = action.payload;
-                state.closedElements =  state.closedElements.filter((e) => e !== id);
+                box.fields = [...otherFields, ...sortedFields];
             }
         },
         updateField: (state, action) => {
             if(action.payload){
                 const {field, boxId} = action.payload;
-                const boxIndex = state.group.boxes.findIndex((b) => b.id === boxId);
-                if(boxIndex === -1) return;
-                const fieldIndex = state.group.boxes[boxIndex].fields.findIndex(f => f.id === field.id);
-                if(fieldIndex !== -1){
-                    state.group.boxes[boxIndex].fields[fieldIndex] = {
-                        ...state.group.boxes[boxIndex].fields[fieldIndex],
-                        ...field
-                    };
+                const stateField = findBox(state, boxId)?.fields.find(f => f.id === field.id);
+                if(stateField){
+                    Object.assign(stateField, field);
                 }
             }
         },
@@ -431,25 +273,26 @@ export const metaStateSlice = createSlice({
         unsetActiveElement: (state) => {
             state.activeElement = null;
         },
+        // moves a field to another box, with everything nested in it
         moveField: (state, action) => {
             if(action.payload){
-                const {fieldId, fromBoxId, toBoxId, insertBeforeFieldId} = action.payload;
-                const fromBox = state.group.boxes.find(b => b.id === fromBoxId);
-                const toBox   = state.group.boxes.find(b => b.id === toBoxId);
+                const {fieldId, fromBoxId, toBoxId, insertBeforeFieldId, parentFieldId, parentBlockId} = action.payload;
+                const fromBox = findBox(state, fromBoxId);
+                const toBox   = findBox(state, toBoxId);
                 if(!fromBox || !toBox) return;
                 const field = fromBox.fields.find(f => f.id === fieldId);
                 if(!field) return;
-                fromBox.fields = fromBox.fields.filter(f => f.id !== fieldId);
-                if(insertBeforeFieldId){
-                    const idx = toBox.fields.findIndex(f => f.id === insertBeforeFieldId);
-                    if(idx !== -1){
-                        toBox.fields.splice(idx, 0, field);
-                    } else {
-                        toBox.fields.push(field);
-                    }
-                } else {
-                    toBox.fields.push(field);
-                }
+
+                const ids = fieldAndDescendantIds(fromBox.fields, fieldId);
+                const nested = fromBox.fields.filter(f => ids.has(f.id) && f.id !== fieldId);
+
+                // the old parent is in the box the field leaves
+                field.parentId = parentFieldId || null;
+                field.blockId  = parentBlockId || null;
+
+                fromBox.fields = fromBox.fields.filter(f => !ids.has(f.id));
+                const index = insertBeforeFieldId ? toBox.fields.findIndex(f => f.id === insertBeforeFieldId) : -1;
+                toBox.fields.splice(index === -1 ? toBox.fields.length : index, 0, field, ...nested);
             }
         },
     }
@@ -465,8 +308,6 @@ export const {
     addConditionalRenderingElement,
     addValidationRule,
     addPermission,
-    duplicateBox,
-    duplicateField,
     deleteAllBoxes,
     deleteBelong,
     deleteBlock,
@@ -477,8 +318,6 @@ export const {
     deleteOption,
     deleteValidationRule,
     deletePermission,
-    deselectAllElements,
-    hideElement,
     hydrateState,
     moveField,
     setActiveBox,
@@ -486,11 +325,9 @@ export const {
     setBlocks,
     setBoxes,
     setFields,
-    setOptions,
-    showElement,
     updateField,
     unsetActiveBox,
     unsetActiveElement
 } = metaStateSlice.actions;
 
-export default metaStateSlice.reducer
+export default metaStateSlice.reducer;

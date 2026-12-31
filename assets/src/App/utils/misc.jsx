@@ -63,23 +63,17 @@ export const changeCurrentAdminMenuLink = (link) => {
 
     const menuWrapper = document.querySelector('#toplevel_page_acpt-lite .wp-submenu');
 
-    if(menuWrapper && menuWrapper.childNodes && menuWrapper.childNodes.length > 0){
-        menuWrapper.childNodes.forEach((currentValue, currentIndex, listObj) => {
-            const links = currentValue.getElementsByTagName('a');
-
-            for(let i = 0; i < links.length; i++) {
-                let elem = links[i];
-                let href = elem.getAttribute("href");
-                let toCompare = 'admin.php?page=acpt-lite'+link;
-
-                if( toCompare === href ){
-                    currentValue.classList.add("current");
-                } else {
-                    currentValue.classList.remove("current");
-                }
-            }
-        });
+    if(!menuWrapper){
+        return;
     }
+
+    const target = 'admin.php?page=acpt-lite' + link;
+
+    menuWrapper.childNodes.forEach((item) => {
+        for (const a of item.getElementsByTagName('a')) {
+            item.classList.toggle("current", a.getAttribute("href") === target);
+        }
+    });
 };
 
 export const refreshPage = (timeout = 0) => {

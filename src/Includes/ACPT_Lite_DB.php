@@ -305,7 +305,10 @@ class ACPT_Lite_DB
                 ACPT_Lite_DB_Tools::repair($issues);
             }
 
-            $issuesAfterRepair = ACPT_Lite_DB_Tools::healthCheck();
+            // A table left with another collation still works: it must not stop the site
+            $issuesAfterRepair = array_filter(ACPT_Lite_DB_Tools::healthCheck(), function ($issue) {
+                return !is_array($issue) || array_keys($issue) !== ['collation'];
+            });
 
             if (!empty($issuesAfterRepair)) {
                 echo esc_html("Error during creation of schema");

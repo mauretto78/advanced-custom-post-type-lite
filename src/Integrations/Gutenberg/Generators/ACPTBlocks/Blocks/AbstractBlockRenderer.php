@@ -7,77 +7,76 @@ use ACPT_Lite\Constants\MetaTypes;
 abstract class AbstractBlockRenderer
 {
     /**
-     * @param mixed $attributes
-     *
-     * @return mixed|null
+     * Default of the postId attribute: use the current post or term
      */
-    protected function rawValue($attributes)
+    public const NO_POST_ID = 99999999999999999;
+
+    /**
+     * Where to read the field: the argument of get_acpt_field() and its value (null with no
+     * current post or term).
+     *
+     * @param array<string, mixed> $field
+     * @param mixed                $attributes
+     *
+     * @return array{0: string, 1: mixed}|null null if the edited template can't be read from the request
+     */
+    protected function location(array $field, $attributes): ?array
     {
-        if (!isset($attributes['field'])) {
-            return null;
-        }
+        $belongsTo = $field['belongsTo'] ?? null;
 
-        $field = json_decode($attributes['field'], true);
+        $postId = $attributes['postId'] ?? null;
+        $hasPostId = $postId !== null && $postId < self::NO_POST_ID;
 
-        if (!isset($field['belongsTo'])) {
-            return null;
-        }
+        if ($belongsTo === MetaTypes::TAXONOMY) {
+            $termId = $this->currentTermId($field['find']);
 
-        if (isset($field['belongsTo']) && $field['belongsTo'] === MetaTypes::TAXONOMY) {
-            $find = 'term_id';
-            $termId = null;
-            // Front-end rendering
-            $queriedObject = get_queried_object();
-            if ($queriedObject instanceof \WP_Term) {
-                $termId = $queriedObject->term_id;
+            if ($termId === false) {
+                return null;
             }
-            // try to calculate $termId from HTTP_REFERER (AJAX request)
-            if ($termId === null) {
-                $referer = $_SERVER['HTTP_REFERER'] ?? '';
-                $parsedReferer = parse_url($referer);
 
-                if (is_array($parsedReferer) && isset($parsedReferer['query'])) {
-                    parse_str($parsedReferer['query'], $parsedRefererArray);
-
-                    $prefix = wp_get_theme()->get_stylesheet()."//".$field['find']."-";
-                    $taxonomySlug = str_replace($prefix, "", $parsedRefererArray['postId'] ?? '');
-
-                    if (!is_string($taxonomySlug)) {
-                        return null;
-                    }
-
-                    $term = get_term_by('slug', $taxonomySlug, $field['find']);
-                    if ($term instanceof \WP_Term) {
-                        $termId = $term->term_id;
-                    }
-                }
-            }
-            $findValue = ($attributes['postId'] !== null && $attributes['postId'] < 99999999999999999) ? (int)$attributes['postId'] : (int)$termId;
-        } else {
-            global $post;
-
-            $find = 'post_id';
-            $findValue = ($attributes['postId'] !== null && $attributes['postId'] < 99999999999999999) ? (int)$attributes['postId'] : ($post instanceof \WP_Post ? (int)$post->ID : null);
+            return ['term_id', $hasPostId ? $postId : $termId];
         }
 
-        if (empty($findValue)) {
+        global $post;
+
+        $currentPostId = $post instanceof \WP_Post ? $post->ID : null;
+
+        return ['post_id', $hasPostId ? $postId : $currentPostId];
+    }
+
+    /**
+     * The queried term (front end), or the term whose template is being edited, taken from
+     * HTTP_REFERER (AJAX request)
+     *
+     * @param mixed $taxonomy
+     *
+     * @return int|false|null false if the referer has no valid template
+     */
+    private function currentTermId($taxonomy)
+    {
+        $queriedObject = get_queried_object();
+
+        if ($queriedObject instanceof \WP_Term) {
+            return $queriedObject->term_id;
+        }
+
+        $referer = parse_url($_SERVER['HTTP_REFERER'] ?? '');
+
+        if (!is_array($referer) || !isset($referer['query'])) {
             return null;
         }
 
-        if (!isset($field['box'])) {
-            return null;
+        parse_str($referer['query'], $params);
+
+        $prefix = wp_get_theme()->get_stylesheet()."//".$taxonomy."-";
+        $slug = str_replace($prefix, "", $params['postId'] ?? '');
+
+        if (!is_string($slug)) {
+            return false;
         }
 
-        if (!isset($field['field'])) {
-            return null;
-        }
+        $term = get_term_by('slug', $slug, $taxonomy);
 
-        return get_acpt_field([
-            $find => $findValue,
-            'box_name' => $field['box'],
-            'field_name' => $field['field'],
-            'with_context' => true,
-            'format' => 'complete'
-        ]);
+        return $term instanceof \WP_Term ? $term->term_id : null;
     }
 }

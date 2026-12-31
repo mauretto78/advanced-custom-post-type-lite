@@ -1,6 +1,4 @@
 import {createSlice} from "@reduxjs/toolkit";
-import {getElementIds} from "../../utils/fields";
-import {savedIsClosed} from "../../utils/localStorage";
 
 /**
  * ****************************************************
@@ -9,9 +7,7 @@ import {savedIsClosed} from "../../utils/localStorage";
  */
 const initialState = {
     fields: [],
-    activeElement: null,
-    selectedElements: [],
-    closedElements: []
+    activeElement: null
 };
 
 /**
@@ -34,19 +30,19 @@ export const productDataFieldsStateSlice = createSlice({
         addOption: (state, action) => {
             if(action.payload){
                 const {fieldIndex, option} = action.payload;
-                if(!state.fields[fieldIndex]) return;
+                const field = state.fields[fieldIndex];
+                if(!field) return;
 
-                if(!state.fields[fieldIndex].options){
-                    state.fields[fieldIndex].options = [];
+                if(!field.options){
+                    field.options = [];
                 }
 
-                state.fields[fieldIndex].options.push(option);
+                field.options.push(option);
             }
         },
         deleteAllFields: (state) => {
             state.fields = [];
             state.activeElement = null;
-            state.selectedElements = [];
         },
         deleteField: (state, action) => {
             if(action.payload){
@@ -62,63 +58,18 @@ export const productDataFieldsStateSlice = createSlice({
         deleteOption: (state, action) => {
             if(action.payload){
                 const {fieldIndex, optionIndex} = action.payload;
-                if(!state.fields[fieldIndex] || !state.fields[fieldIndex].options) return;
-
-                state.fields[fieldIndex].options.splice(optionIndex, 1);
-            }
-        },
-        deselectAllElements: (state, action) => {
-            state.selectedElements = [];
-        },
-        hideAll: (state, action) => {
-            const ids = getElementIds(state.fields);
-            ids.map((id) => {
-                if(!state.closedElements.includes(id)){
-                    state.closedElements.push(id);
-                }
-            });
-        },
-        hideElement: (state, action) => {
-            if(action.payload){
-                const {id} = action.payload;
-
-                if(!state.closedElements.includes(id)){
-                    state.closedElements.push(id);
-                }
+                state.fields[fieldIndex]?.options?.splice(optionIndex, 1);
             }
         },
         hydrateState: (state, action) => {
             if(action.payload){
                 state.fields = action.payload;
-
-                const ids = getElementIds(state.fields);
-                ids.map((id) => {
-                    if(savedIsClosed(id) && !state.closedElements.includes(id)){
-                        state.closedElements.push(id);
-                    }
-                });
-            }
-        },
-        selectElement: (state, action) => {
-            if(action.payload){
-                const {element, selected} = action.payload;
-
-                if(selected === true){
-                    if(!state.selectedElements.some(e => e.id === element.id)){
-                        state.selectedElements.push(element);
-                    }
-                } else {
-                    state.selectedElements = state.selectedElements.filter(e => e.id !== element.id);
-                }
             }
         },
         setFields: (state, action) => {
             if(action.payload){
                 // Support both {fields: [...]} wrapper (canvas UI) and direct array (legacy)
-                const fields = Array.isArray(action.payload)
-                    ? action.payload
-                    : action.payload.fields;
-                state.fields = fields;
+                state.fields = Array.isArray(action.payload) ? action.payload : action.payload.fields;
             }
         },
         setActiveElement: (state, action) => {
@@ -145,15 +96,6 @@ export const productDataFieldsStateSlice = createSlice({
                 }
             }
         },
-        showAll: (state, payload) => {
-            state.closedElements = [];
-        },
-        showElement: (state, action) => {
-            if(action.payload){
-                const {id} = action.payload;
-                state.closedElements =  state.closedElements.filter((e) => e !== id);
-            }
-        },
     }
 });
 
@@ -163,18 +105,12 @@ export const {
     deleteAllFields,
     deleteField,
     deleteOption,
-    deselectAllElements,
-    hideAll,
-    hideElement,
     hydrateState,
-    selectElement,
     setActiveElement,
     setFields,
     setOptions,
-    showElement,
-    showAll,
     unsetActiveElement,
     updateField,
 } = productDataFieldsStateSlice.actions;
 
-export default productDataFieldsStateSlice.reducer
+export default productDataFieldsStateSlice.reducer;

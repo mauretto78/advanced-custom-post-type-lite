@@ -1,0 +1,1 @@
+import{l as a,P as r}from"./fields-B00p-abe.js";import"./vendor-Cf5faVKY.js";const e=({className:s=""})=>a.jsx("span",{className:`acpt-lite-pro-badge ${s}`,"aria-label":"ACPT PRO",children:"PRO"});e.propTypes={className:r.string};export{e as P};

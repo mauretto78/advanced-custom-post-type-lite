@@ -29,7 +29,8 @@ const ToolCard = ({title, color = styleVariants.SECONDARY, header, description, 
                     aria-label={useTranslation(title)}
                     data-testid={`title-${link}`}
                 >
-                    {useTranslation(title)}</h2>
+                    {useTranslation(title)}
+                </h2>
             </div>
             <div
                 data-testid={`description-${link}`}

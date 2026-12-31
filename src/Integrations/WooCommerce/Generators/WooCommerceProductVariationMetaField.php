@@ -52,18 +52,18 @@ class WooCommerceProductVariationMetaField
             $value = Serializer::unserialize($value);
         }
 
-        if (class_exists($className)) {
-            /** @var AbstractField $instance */
-            $instance = new $className($this->metaField, MetaTypes::CUSTOM_POST_TYPE, $this->variation->ID);
-            $instance->setWooCommerceLoopIndex($this->loop);
-
-            if (!empty($value)) {
-                $instance->setValue($value);
-            }
-
-            return $instance;
+        if (!class_exists($className)) {
+            return null;
         }
 
-        return null;
+        /** @var AbstractField $instance */
+        $instance = new $className($this->metaField, MetaTypes::CUSTOM_POST_TYPE, $this->variation->ID);
+        $instance->setWooCommerceLoopIndex($this->loop);
+
+        if (!empty($value)) {
+            $instance->setValue($value);
+        }
+
+        return $instance;
     }
 }

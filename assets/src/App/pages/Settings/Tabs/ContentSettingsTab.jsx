@@ -2,56 +2,38 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import useTranslation from "../../../hooks/useTranslation";
 import Card from "../../../components/Card";
-import CardRow from "../../../components/Card/CardRow";
-import {useFormContext} from "react-hook-form";
+import StepField from "../../../components/Steps/StepField.jsx";
 import Toggle from "../../../components/Forms/Toggle";
 import LockedSettingRow from "../../../lite/LockedSettingRow.jsx";
 
 const ContentSettingsTab = ({enable_cpt, enable_tax, enable_meta}) => {
-    const { register, formState: {errors} } = useFormContext();
-
     return (
         <Card>
-            <CardRow
+            <StepField
+                as={Toggle}
                 label={useTranslation("Enable custom post types")}
-                value={
-                    <Toggle
-                        id="enable_cpt"
-                        description={useTranslation("Enable the custom post types manager.")}
-                        register={register}
-                        errors={errors}
-                        defaultValue={enable_cpt}
-                    />
-                }
+                id="enable_cpt"
+                description={useTranslation("Enable the custom post types manager.")}
+                defaultValue={enable_cpt}
             />
-            <CardRow
+            <StepField
+                as={Toggle}
                 label={useTranslation("Enable taxonomies")}
-                value={
-                    <Toggle
-                        id="enable_tax"
-                        description={useTranslation("Enable the taxonomies manager.")}
-                        register={register}
-                        errors={errors}
-                        defaultValue={enable_tax}
-                    />
-                }
+                id="enable_tax"
+                description={useTranslation("Enable the taxonomies manager.")}
+                defaultValue={enable_tax}
             />
             <LockedSettingRow
                 feature="option-pages"
                 label={useTranslation("Enable Option Pages")}
                 description={useTranslation("Enable the Option Pages manager.")}
             />
-            <CardRow
+            <StepField
+                as={Toggle}
                 label={useTranslation("Enable meta fields")}
-                value={
-                    <Toggle
-                        id="enable_meta"
-                        description={useTranslation("Enable the meta fields manager.")}
-                        register={register}
-                        errors={errors}
-                        defaultValue={enable_meta}
-                    />
-                }
+                id="enable_meta"
+                description={useTranslation("Enable the meta fields manager.")}
+                defaultValue={enable_meta}
             />
             <LockedSettingRow
                 feature="forms"

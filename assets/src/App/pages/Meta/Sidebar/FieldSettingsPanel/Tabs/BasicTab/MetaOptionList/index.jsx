@@ -20,15 +20,12 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
     const [parent] = useAutoAnimate();
 
     // manage form state
-    const formId = () => {
-        return `${getFormId(group.boxes, boxId, fieldId)}.options`;
-    };
+    const optionsPath = `${getFormId(group.boxes, boxId, fieldId)}.options`;
 
-    // manage form state
-    const { control, setValue, resetField } = useFormContext();
+    const { control, setValue } = useFormContext();
     const { move } = useFieldArray({
         control,
-        name: formId(),
+        name: optionsPath,
     });
 
     const handleDragEnd = (event) => {
@@ -43,18 +40,15 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
         move(oldIndex, newIndex);
     };
 
-    /**
-     * Add new option
-     */
-    const handleAddOption = () => {
+    const dispatchOption = ({label, value, isDefault}) => {
 
         const option = {
             id: uuidv4(),
-            boxId: boxId,
-            fieldId: fieldId,
-            label: 'label',
-            value: 'value',
-            isDefault: false,
+            boxId,
+            fieldId,
+            label,
+            value,
+            isDefault,
         };
 
         dispatch(addOption({boxId, fieldId, parentFieldId, option}));
@@ -65,18 +59,30 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
             return;
         }
 
-        for (let i = 0; i < options.length; i++) {
-            const optionId = formId()+"."+i+".isDefault";
-            if(optionId !== id){
-                setValue(optionId, false);
-            } else {
-                setValue(optionId, checked);
-            }
-        }
+        options.forEach((option, index) => {
+            const optionId = `${optionsPath}.${index}.isDefault`;
+            setValue(optionId, optionId === id ? checked : false);
+        });
     };
 
+    const addButtons = (
+        <React.Fragment>
+            <button
+                type="button"
+                className="btn-reset"
+                onClick={e => {
+                    e.preventDefault();
+                    dispatchOption({label: 'label', value: 'value', isDefault: false});
+                }}
+            >
+                {useTranslation("Add option")}
+            </button>
+
+        </React.Fragment>
+    );
+
     return (
-        (<React.Fragment>
+        <React.Fragment>
             <label className="form-label m-0">
                 {useTranslation("Options")}
             </label>
@@ -87,7 +93,7 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
                             onDragEnd={handleDragEnd}
                             items={options}
                         >
-                            {options && options.map((option, index) => (
+                            {options.map((option, index) => (
                                 <MetaOption
                                     key={option.id}
                                     index={index}
@@ -103,17 +109,7 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
                         </SortableList>
                     </div>
                     <div className="i-flex-center s-8">
-                        <button
-                            type="button"
-                            className="btn-reset"
-                            onClick={e => {
-                                e.preventDefault();
-                                handleAddOption();
-                            }}
-                        >
-                            {useTranslation("Add option")}
-                        </button>
-
+                        {addButtons}
                     </div>
                 </React.Fragment>
             ) : (
@@ -122,21 +118,11 @@ const MetaOptionList = ({boxId, boxIndex, fieldIndex, fieldId, parentFieldId, op
                         {useTranslation('No options already created. Create the first one now by clicking the button "Add option"!')}
                     </span>
                     <div className="i-flex-center justify-center s-8">
-                        <button
-                            type="button"
-                            className="btn-reset"
-                            onClick={e => {
-                                e.preventDefault();
-                                handleAddOption();
-                            }}
-                        >
-                            {useTranslation("Add option")}
-                        </button>
-
+                        {addButtons}
                     </div>
                 </div>
             )}
-        </React.Fragment>)
+        </React.Fragment>
     );
 };
 

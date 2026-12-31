@@ -105,7 +105,6 @@ export const lightGray              = () => token("lightGray");
 export const paleGray               = () => token("paleGray");
 export const grayColor              = () => token("gray");
 export const mediumGray             = () => token("mediumGray");
-export const mediumGrayColor        = () => token("mediumGray");
 export const dangerColor            = () => token("danger");
 export const titleColor             = () => token("title");
 export const withActiveBorderBgColor= () => token("withActiveBorderBg");

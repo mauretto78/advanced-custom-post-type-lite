@@ -52,10 +52,6 @@ export const priorityOptions = [
         {label: 'low', value: 'low'},
     ];
 
-export const fieldSettings = {
-    MAX_NESTING: 4,
-};
-
 export const checkboxRenderOptions = [
     {value:"block", label: "Block"},
     {value:"inline", label: "Inline"},
@@ -247,19 +243,12 @@ export const fieldIsRepeater = (fieldType) => {
 };
 
 /**
- *
- * @param fieldType
- * @return {boolean}
+ * The field types a conditional rendering rule can depend on ("Other fields", "Other columns").
  */
-export const fieldIsFlexible = (fieldType) => {
-    return false;
-};
-
-/**
- *
- * @param fieldType
- * @return {boolean}
- */
-export const fieldIsRelational = (fieldType) => {
-    return false;
-};
+export const conditionalRenderingTypes = [
+    fieldTypes.TEXT,
+    fieldTypes.TEXTAREA,
+    fieldTypes.SELECT,
+    fieldTypes.DATE,
+    fieldTypes.EMAIL
+];

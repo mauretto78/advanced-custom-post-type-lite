@@ -11,6 +11,26 @@ const MODE_META = {
     shortcode: {icon: 'bx:code-alt',   label: () => useTranslation("Shortcode")},
 };
 
+// `native` receives the meta key (`box_field`) and the context's `find`.
+const metaContext = (label, idKey, getter, shortcode) => ({
+    label,
+    idArg:     () => `'${idKey}' => 123`,
+    native:    (key) => `${getter}(123, '${key}', true)`,
+    shortcode: () => shortcode,
+});
+
+const CONTEXTS = {
+    [metaTypes.CUSTOM_POST_TYPE]: metaContext(() => useTranslation("Post"), 'post_id', 'get_post_meta', 'acpt pid="123"'),
+    [metaTypes.MEDIA]:            metaContext(() => useTranslation("Media"), 'post_id', 'get_post_meta', 'acpt_media pid="123"'),
+    [metaTypes.TAXONOMY]:         metaContext(() => useTranslation("Term"), 'term_id', 'get_term_meta', 'acpt_tax tid="123"'),
+    [metaTypes.USER]:             metaContext(() => useTranslation("User"), 'user_id', 'get_user_meta', 'acpt_user uid="123"'),
+    [metaTypes.COMMENT]:          metaContext(() => useTranslation("Comment"), 'comment_id', 'get_comment_meta', 'acpt_comm cid="123"')
+};
+
+const isFilledString = (value) => typeof value === 'string' && value !== '';
+
+const indexOrZero = (index) => (index === undefined || index === null || index === '') ? 0 : index;
+
 const MetaFieldSnippet = ({box, field, parentField, contexts = [], isCct = false, index, blockName, blockIndex}) => {
 
     // Hook first, unconditionally -- box/field can be transiently falsy on an
@@ -18,85 +38,45 @@ const MetaFieldSnippet = ({box, field, parentField, contexts = [], isCct = false
     // stable hook count across renders.
     const [mode, setMode] = useState(null);
 
-    if(!box || box === '' || typeof box !== 'string') return null;
-    if(!field || field === '' || typeof field !== 'string') return null;
+    if(!isFilledString(box) || !isFilledString(field)) return null;
 
-    const isChildField = typeof parentField === 'string' && parentField !== '';
-    const isBlockChildField = isChildField && typeof blockName === 'string' && blockName !== '';
+    const isChildField = isFilledString(parentField);
+    const isBlockChildField = isChildField && isFilledString(blockName);
 
-    // Base meta key. Option pages prefix the page slug; everything else is `box_field`.
-    const baseSlug = (context) => {
-        const prefix = "";
-        return prefix + box + '_' + field;
-    };
-
-    const idArg = (context) => {
-        switch (context.belongsTo) {
-        case metaTypes.TAXONOMY:    return `'term_id' => 123`;
-        case metaTypes.USER:        return `'user_id' => 123`;
-        case metaTypes.COMMENT:     return `'comment_id' => 123`;
-        // CUSTOM_POST_TYPE, MEDIA
-        default:                    return `'post_id' => 123`;
-        }
-    };
+    const contextOf = (context) => CONTEXTS[context.belongsTo] ?? CONTEXTS[metaTypes.CUSTOM_POST_TYPE];
 
     const nativeFunc = (context) => {
         if(isCct) return null; // CCT values are not stored in the WP meta tables
-        switch (context.belongsTo) {
-        case metaTypes.TAXONOMY:    return `get_term_meta(123, '${baseSlug(context)}', true)`;
-        case metaTypes.USER:        return `get_user_meta(123, '${baseSlug(context)}', true)`;
-        case metaTypes.COMMENT:     return `get_comment_meta(123, '${baseSlug(context)}', true)`;
-        // CUSTOM_POST_TYPE, MEDIA
-        default:                    return `get_post_meta(123, '${baseSlug(context)}', true)`;
-        }
+
+        return contextOf(context).native(`${box}_${field}`, context.find);
     };
 
     const acptFunc = (context) => {
 
+        const args = `${contextOf(context).idArg(context.find)}, 'box_name' => '${box}', 'field_name' => '${field}'`;
+
         if(isBlockChildField){
-            const idx = (index !== undefined && index !== null && index !== '') ? index : 0;
-            const blkIdx = (blockIndex !== undefined && blockIndex !== null && blockIndex !== '') ? blockIndex : 0;
-            return `get_acpt_block_child_field([${idArg(context)}, 'box_name' => '${box}', 'field_name' => '${field}', 'parent_field_name' => '${parentField}', 'block_name' => '${blockName}', 'block_index' => '${blkIdx}', 'index' => '${idx}'])`;
+            return `get_acpt_block_child_field([${args}, 'parent_field_name' => '${parentField}', 'block_name' => '${blockName}', 'block_index' => '${indexOrZero(blockIndex)}', 'index' => '${indexOrZero(index)}'])`;
         }
 
         if(isChildField){
-            const idx = (index !== undefined && index !== null && index !== '') ? index : 0;
-            return `get_acpt_child_field([${idArg(context)}, 'box_name' => '${box}', 'field_name' => '${field}', 'parent_field_name' => '${parentField}', 'index' => '${idx}'])`;
+            return `get_acpt_child_field([${args}, 'parent_field_name' => '${parentField}', 'index' => '${indexOrZero(index)}'])`;
         }
 
         if(context.belongsTo === metaTypes.MEDIA){
             // get_acpt_field() has no media/attachment id key — the only documented
             // ACPT path for a flat media field is the [acpt_media] shortcode.
-            return `do_shortcode('[acpt_media pid="123" box="${box}" field="${field}"]')`;
+            return `do_shortcode('${shortcodeFunc(context)}')`;
         }
 
-        return `get_acpt_field([${idArg(context)}, 'box_name' => '${box}', 'field_name' => '${field}'])`;
+        return `get_acpt_field([${args}])`;
     };
 
     // Raw shortcode form — only offered for flat (non-child) fields, so no
     // parent/index/block_* handling. Each WP-entity context has its own registered
     // tag (there is no universal [acpt_field]); pointing `box` at a CCT table slug
     // is fine — AbstractACPTShortcode::renderShortcode() routes it to renderCctField().
-    const shortcodeFunc = (context) => {
-        switch (context.belongsTo) {
-        case metaTypes.TAXONOMY:    return `[acpt_tax tid="123" box="${box}" field="${field}"]`;
-        case metaTypes.USER:        return `[acpt_user uid="123" box="${box}" field="${field}"]`;
-        case metaTypes.COMMENT:     return `[acpt_comm cid="123" box="${box}" field="${field}"]`;
-        case metaTypes.MEDIA:       return `[acpt_media pid="123" box="${box}" field="${field}"]`;
-        // CUSTOM_POST_TYPE
-        default:                    return `[acpt pid="123" box="${box}" field="${field}"]`;
-        }
-    };
-
-    const contextLabel = (context) => {
-        switch (context.belongsTo) {
-        case metaTypes.TAXONOMY:    return useTranslation("Term");
-        case metaTypes.USER:        return useTranslation("User");
-        case metaTypes.COMMENT:     return useTranslation("Comment");
-        case metaTypes.MEDIA:       return useTranslation("Media");
-        default:                    return useTranslation("Post");
-        }
-    };
+    const shortcodeFunc = (context) => `[${contextOf(context).shortcode(context.find)} box="${box}" field="${field}"]`;
 
     const snippetBuilders = {base: nativeFunc, acpt: acptFunc, shortcode: shortcodeFunc};
 
@@ -147,7 +127,7 @@ const MetaFieldSnippet = ({box, field, parentField, contexts = [], isCct = false
                 <div key={context.belongsTo + context.find} className="i-flex-center s-8 w-100">
                     {contexts.length > 1 && (
                         <span className="color-medium-gray font-size-xs">
-                            {contextLabel(context)}
+                            {contextOf(context).label(context.find)}
                         </span>
                     )}
                     <CopyElement

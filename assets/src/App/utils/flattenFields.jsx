@@ -4,7 +4,7 @@
  * Called during hydration (data from API → Redux).
  */
 export const flattenFields = (fields) => {
-    if (!fields || !Array.isArray(fields)) return [];
+    if (!Array.isArray(fields)) return [];
 
     const flat = [];
 
@@ -13,14 +13,14 @@ export const flattenFields = (fields) => {
             const {children, ...fieldWithoutChildren} = field;
 
             // Keep blocks as definitions but extract their nested fields
-            if (fieldWithoutChildren.blocks && Array.isArray(fieldWithoutChildren.blocks)) {
+            if (Array.isArray(fieldWithoutChildren.blocks)) {
                 fieldWithoutChildren.blocks = fieldWithoutChildren.blocks.map(block => {
                     const {fields: blockFields, ...blockWithoutFields} = block;
 
                     // Flatten block fields (and any of their own nested
                     // children/blocks, e.g. a repeater field inside a
                     // flexible-content block) into the root array
-                    if (blockFields && Array.isArray(blockFields)) {
+                    if (Array.isArray(blockFields)) {
                         const blockFieldsWithParent = blockFields.map(blockField => ({
                             ...blockField,
                             parentId: field.id,
@@ -36,7 +36,7 @@ export const flattenFields = (fields) => {
             flat.push(fieldWithoutChildren);
 
             // Flatten children (repeater fields) into the root array
-            if (children && Array.isArray(children) && children.length > 0) {
+            if (Array.isArray(children) && children.length > 0) {
                 const childrenWithParent = children.map(child => ({
                     ...child,
                     parentId: field.id,
@@ -56,7 +56,7 @@ export const flattenFields = (fields) => {
  * Called before sending data to the backend.
  */
 export const nestFields = (flatFields) => {
-    if (!flatFields || !Array.isArray(flatFields)) return [];
+    if (!Array.isArray(flatFields)) return [];
 
     // Reattaches a field's own children (by parentId) and, if it defines
     // blocks, each block's own fields (by blockId) -- recursively, so a
@@ -80,7 +80,7 @@ export const nestFields = (flatFields) => {
         const children = flatFields.filter(f => f.parentId === field.id && !f.blockId);
         nested.children = children.map(child => hydrateField(child, nextAncestorIds));
 
-        if (nested.blocks && Array.isArray(nested.blocks)) {
+        if (Array.isArray(nested.blocks)) {
             nested.blocks = nested.blocks.map(block => ({
                 ...block,
                 fields: flatFields.filter(f => f.blockId === block.id).map(f => hydrateField(f, nextAncestorIds)),
@@ -110,6 +110,28 @@ export const hydrateFormBoxes = (boxes) =>
     (boxes ?? []).map(box => ({...box, fields: flattenFields(box.fields ?? [])}));
 
 /**
+ * The ids of a field and of everything nested in it (repeater children, block fields), at any depth.
+ *
+ * @param {object[]} flatFields
+ * @param {string} fieldId
+ * @return {Set<string>}
+ */
+export const fieldAndDescendantIds = (flatFields, fieldId) => {
+    const ids = new Set([fieldId]);
+
+    // a Set also visits the ids added while it is being read
+    ids.forEach(id => {
+        const blockIds = (flatFields.find(f => f.id === id)?.blocks ?? []).map(b => b.id);
+
+        flatFields
+            .filter(f => f.parentId === id || blockIds.includes(f.blockId))
+            .forEach(f => ids.add(f.id));
+    });
+
+    return ids;
+};
+
+/**
  * True if candidateId is fieldId itself or one of its descendants, walking
  * the same parentId/blockId edges nestFields() does above. Used to reject a
  * drag-and-drop reparent that would create the cycle nestFields() guards
@@ -118,7 +140,7 @@ export const hydrateFormBoxes = (boxes) =>
 export const isFieldOrDescendant = (flatFields, fieldId, candidateId) => {
     if (!fieldId || !candidateId) return false;
     if (fieldId === candidateId) return true;
-    if (!flatFields || !Array.isArray(flatFields)) return false;
+    if (!Array.isArray(flatFields)) return false;
 
     const field = flatFields.find(f => f.id === fieldId);
     const ownBlockIds = new Set((field?.blocks ?? []).map(b => b.id));

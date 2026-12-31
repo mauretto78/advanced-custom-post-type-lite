@@ -1,205 +1,69 @@
 import React, {useEffect, useState} from 'react';
-import {useNavigate, useParams} from "react-router-dom";
-import {useDispatch, useSelector} from "react-redux";
-import Steps from "../../components/Steps";
+import {useSelector} from "react-redux";
+import {useParams} from "react-router-dom";
+import PageNotFound from "../404";
 import BasicStep from "./Steps/BasicStep";
 import LabelsStep from "./Steps/LabelsStep";
 import SettingsStep from "./Steps/SettingsStep";
-import useTranslation from "../../hooks/useTranslation";
-import {fetchCustomPostTypes} from "../../redux/reducers/fetchCustomPostTypesSlice";
-import {metaTitle, refreshPage} from "../../utils/misc";
-import {scrollToTop} from "../../utils/scroll";
-import {wpAjaxRequest} from "../../utils/ajax";
-import {saveCustomPostType} from "../../redux/reducers/saveCustomPostTypeSlice";
-import {toast} from "react-hot-toast";
 import Loader from "../../components/Loader";
-import PageNotFound from "../404";
-import {setCookieMessage} from "../../utils/cookies";
+import Steps from "../../components/Steps";
+import {postSupports} from "../../constants/postSupports.jsx";
+import useTranslation from "../../hooks/useTranslation";
+import useTypeWizard from "../../hooks/useTypeWizard.jsx";
+import {fetchCustomPostTypes} from "../../redux/reducers/fetchCustomPostTypesSlice";
+import {saveCustomPostType} from "../../redux/reducers/saveCustomPostTypeSlice";
+import {wpAjaxRequest} from "../../utils/ajax";
 import {getErrorMessage} from "../../utils/errors";
 
-const SaveCustomPostType = ({}) => {
-    // manage global state
-    const dispatch = useDispatch();
-    const {loading} = useSelector(state => state.saveCustomPostType);
-    const {loading: fetchLoading} = useSelector(state => state.fetchCustomPostTypes);
+const toBasicValues = ({icon, plural, name, singular, supports}) => ({
+    icon,
+    plural_label: plural,
+    post_name: name,
+    singular_label: singular,
+    ...Object.fromEntries(postSupports.map((support, index) => [`support_${index}`, supports.includes(support) ? support : false])),
+});
 
-    // manage local state
+const SaveCustomPostType = () => {
+    const {loading: saving} = useSelector(state => state.saveCustomPostType);
     const {postType} = useParams();
-    const {step} = useParams();
-    const [edit, setEdit] = useState(false);
-    const [fetchError, setFetchError] = useState(false);
-
-    const headings = [
-        {
-            "title": useTranslation("Basic"),
-            "description": useTranslation("Minimum configuration")
-        },
-        {
-            "title": useTranslation("Labels"),
-            "description": useTranslation("Additional labels")
-        },
-        {
-            "title": useTranslation("Settings"),
-            "description": useTranslation("Other settings")
-        }
-    ];
-
-    const clampStep = (value) => Math.min(Math.max(value, 0), headings.length - 1);
-
-    const [stepActive, setStepActive] = useState(step ? clampStep(parseInt(step)) : 0);
-    const [formValues, setFormValues] = useState({});
     const [isWPGraphQLActive, setIsWPGraphQLActive] = useState(false);
-    const [title, setTitle] = useState(postType && formValues[1] ? useTranslation("Edit") + " " + formValues[1].singular_label : useTranslation("Create new Custom Post Type"));
 
-    // manage redirect
-    const navigate = useNavigate();
-
-    if(postType === 'page' || postType === 'post'){
-        navigate('/');
-    }
-
-    useEffect(() => {
-        if(postType && formValues[1]){
-            setTitle(useTranslation("Edit") + " " + formValues[1].singular_label);
-        }
-
-    }, [formValues]);
-
-    useEffect(() => {
-        if(postType){
-            setEdit(true);
-            dispatch(fetchCustomPostTypes({
-                postType:postType
-            }))
-                .then(res => {
-                    if(res.payload?.length !== 1){
-                        setFetchError(true);
-                    } else {
-                        setFormValues({
-                            1: {
-                                icon: res.payload[0].icon,
-                                plural_label: res.payload[0].plural,
-                                post_name: res.payload[0].name,
-                                singular_label: res.payload[0].singular,
-                                support_0: res.payload[0].supports.includes('title') ? 'title' : false,
-                                support_1: res.payload[0].supports.includes('editor') ? 'editor' : false,
-                                support_2: res.payload[0].supports.includes('thumbnail') ? 'thumbnail' : false,
-                                support_3: res.payload[0].supports.includes('excerpt') ? 'excerpt' : false,
-                                support_4: res.payload[0].supports.includes('author') ? 'author' : false,
-                                support_5: res.payload[0].supports.includes('trackbacks') ? 'trackbacks' : false,
-                                support_6: res.payload[0].supports.includes('custom-fields') ? 'custom-fields' : false,
-                                support_7: res.payload[0].supports.includes('comments') ? 'comments' : false,
-                                support_8: res.payload[0].supports.includes('revisions') ? 'revisions' : false,
-                                support_9: res.payload[0].supports.includes('page-attributes') ? 'page-attributes' : false,
-                                support_10: res.payload[0].supports.includes('post-formats') ? 'post-formats' : false,
-
-                            },
-                            2: res.payload[0].labels,
-                            3: res.payload[0].settings,
-                        });
-
-                        metaTitle(`${useTranslation("Edit")} ${res.payload[0].singular}`);
-                    }
-                })
-                .catch(err => {
-                    setFetchError(true);
-                    console.error(err);
-                })
-            ;
-        } else {
-            metaTitle(useTranslation("Register new Post Type"));
-        }
-    }, []);
-
-    const crumbs = [
-        {
+    const {loading, fetchError, stepProps} = useTypeWizard({
+        slug: postType,
+        nativeSlugs: ['page', 'post'],
+        state: "fetchCustomPostTypes",
+        fetch: fetchCustomPostTypes,
+        query: {postType},
+        toBasicValues,
+        save: saveCustomPostType,
+        savedMessage: "Custom post type successfully saved.",
+        list: {
             label: useTranslation("Registered Custom Post Types"),
             link: "/"
         },
-        {
-            label: title
-        }
-    ];
+        creation: {
+            title: useTranslation("Create new Custom Post Type"),
+            metaTitle: useTranslation("Register new Post Type"),
+        },
+    });
 
-    const handleSubmit = (data, index) => {
-        const updatedValues = {...formValues, [index]: data};
-        setFormValues(updatedValues);
-        scrollToTop();
-
-        const isFormComplete = Object.keys(updatedValues).length === 3;
-
-        if(isFormComplete){
-            dispatch(saveCustomPostType(updatedValues))
-                .then(res => {
-                    const payload = res.payload;
-
-                    if(payload.success){
-                        setCookieMessage("Custom post type successfully saved.");
-                        navigate("/");
-                    } else {
-                        toast.error(payload.error);
-                    }
-                })
-                .catch(err => {
-                    toast.error(getErrorMessage(err));
-                })
-            ;
-        }
-    };
-
-    if(edit && fetchLoading){
+    if(loading){
         return <Loader/>;
     }
 
     if(fetchError){
-        return (
-            <PageNotFound />
-        );
+        return <PageNotFound />;
     }
 
     return (
-        <React.Fragment>
-            <Steps
-                steps={[
-                    <BasicStep
-                        edit={edit}
-                        title={title}
-                        headings={headings}
-                        crumbs={crumbs}
-                        stepActive={stepActive}
-                        setStepActive={setStepActive}
-                        handleSubmit={handleSubmit}
-                        formValues={formValues}
-                        setFormValues={setFormValues}
-                    />,
-                    <LabelsStep
-                        edit={edit}
-                        title={title}
-                        headings={headings}
-                        crumbs={crumbs}
-                        stepActive={stepActive}
-                        setStepActive={setStepActive}
-                        handleSubmit={handleSubmit}
-                        formValues={formValues}
-                        setFormValues={setFormValues}
-                    />,
-                    <SettingsStep
-                        edit={edit}
-                        title={title}
-                        headings={headings}
-                        crumbs={crumbs}
-                        stepActive={stepActive}
-                        setStepActive={setStepActive}
-                        handleSubmit={handleSubmit}
-                        formValues={formValues}
-                        setFormValues={setFormValues}
-                        isWPGraphQLActive={isWPGraphQLActive}
-                        loading={loading}
-                    />
-                ]}
-                activeStep={stepActive}
-            />
-        </React.Fragment>
+        <Steps
+            steps={[
+                <BasicStep {...stepProps} />,
+                <LabelsStep {...stepProps} />,
+                <SettingsStep {...stepProps} isWPGraphQLActive={isWPGraphQLActive} loading={saving} />
+            ]}
+            activeStep={stepProps.stepActive}
+        />
     );
 };
 

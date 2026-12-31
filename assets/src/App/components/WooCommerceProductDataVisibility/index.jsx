@@ -2,33 +2,30 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import useTranslation from "../../hooks/useTranslation";
 
-const WooCommerceProductDataVisibility = ({visibility = []}) => {
-
-    let vis = [];
-
-    if(visibility.includes('show_if_simple')){ vis.push("Show in simple products"); }
-    if(visibility.includes('show_if_variable')){ vis.push("Show in variable products"); }
-    if(visibility.includes('show_if_grouped')){ vis.push("Show in grouped products"); }
-    if(visibility.includes('show_if_external')){ vis.push("Show in external products"); }
-    if(visibility.includes('hide_if_virtual')){ vis.push("Hide in virtual products"); }
-    if(visibility.includes('hide_if_external')){ vis.push("Hide in external products"); }
-
-    return (
-        <div className="max-w-400 flex-wrap i-flex-center s-8">
-            {vis.map((vis)=>(
-                <span key={vis} className="acpt-badge">
-                    <span className="label">
-                        {useTranslation(vis)}
-                    </span>
-                </span>
-            ))}
-        </div>
-    );
+export const VISIBILITY_LABELS = {
+    show_if_simple:   "Show in simple products",
+    show_if_variable: "Show in variable products",
+    show_if_grouped:  "Show in grouped products",
+    show_if_external: "Show in external products",
+    hide_if_virtual:  "Hide in virtual products",
+    hide_if_external: "Hide in external products",
 };
+
+const WooCommerceProductDataVisibility = ({visibility = []}) => (
+    <div className="max-w-400 flex-wrap i-flex-center s-8">
+        {Object.keys(VISIBILITY_LABELS).filter(key => visibility.includes(key)).map((key) => (
+            <span key={key} className="acpt-badge">
+                <span className="label">
+                    {useTranslation(VISIBILITY_LABELS[key])}
+                </span>
+            </span>
+        ))}
+    </div>
+);
 
 WooCommerceProductDataVisibility.propTypes = {
     visibility: PropTypes.arrayOf(
-        PropTypes.oneOf(['show_if_simple', 'show_if_variable', 'show_if_grouped', 'show_if_external', 'hide_if_virtual', 'hide_if_external'])
+        PropTypes.oneOf(Object.keys(VISIBILITY_LABELS))
     ).isRequired
 };
 

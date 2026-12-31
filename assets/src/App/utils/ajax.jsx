@@ -8,8 +8,7 @@
  */
 export const wpAjaxRequest = async (action, data) => {
 
-    let formData;
-    formData = (data instanceof FormData) ? data : new FormData();
+    const formData = (data instanceof FormData) ? data : new FormData();
     formData.append('action', action);
     formData.append('data', JSON.stringify(data));
 

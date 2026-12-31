@@ -11,30 +11,17 @@ import {toast} from "react-hot-toast";
 import Alert from "../../components/Alert";
 import {Link} from "react-router-dom";
 
+// what the server checks: each one is "ok" or an error
+const CHECKS = [
+    "version",
+    "db",
+    "cache",
+];
+
 const HealthCheck = () => {
     // manage local state
     const [healthCheck, setHealthCheck] = useState(null);
-    const [errors, setErrors] = useState([]);
     const [fetchingError, setFetchingError] = useState(null);
-
-    /**
-     * Validates the structure of a health check response object.
-     *
-     * This function ensures that the provided response object contains
-     * the required keys: `version`, `db`, `curl`, and `cache`, and that
-     * the value for each key is of type string.
-     *
-     * @param {Object} res - The response object to validate.
-     * @returns {boolean} Returns `true` if the provided object matches the required structure; otherwise, returns `false`.
-     */
-    const validateHealthCheckResponse = (res) => {
-        if(typeof res !== 'object' || res === null){ return false; }
-        if(typeof res.version !== 'string'){ return false; }
-        if(typeof res.db !== 'string'){ return false; }
-        if(typeof res.cache !== 'string'){ return false; }
-
-        return true;
-    }
 
     /**
      * Run Repair tool
@@ -60,21 +47,16 @@ const HealthCheck = () => {
      */
     const runHealthCheck = () => {
         setHealthCheck(null);
-        setErrors([]);
         setFetchingError(null);
 
         wpAjaxRequest("healthCheckAction", {})
             .then(res => {
-                if(!validateHealthCheckResponse(res)){
+                if(!CHECKS.every(check => typeof res?.[check] === 'string')){
                     setFetchingError("Fetching error occurred.");
                     return;
                 }
 
                 setHealthCheck(res);
-
-                if(res.db !== 'ok'){ setErrors(err => [...err, "db"]) };
-                if(res.version !== 'ok'){ setErrors(err => [...err, "version"]); }
-                if(res.cache !== 'ok'){ setErrors(err => [...err, "cache"]); }
             })
             .catch(err => {
                 console.error(err);
@@ -89,7 +71,7 @@ const HealthCheck = () => {
         runHealthCheck();
     }, []);
 
-    let actions = [
+    const actions = [
         <Button
             testId="run-health-check"
             key="run-health-check"
@@ -105,7 +87,7 @@ const HealthCheck = () => {
         </Button>
     ];
 
-    if(errors?.length > 0){
+    if(healthCheck && CHECKS.some(check => healthCheck[check] !== 'ok')){
         actions.push(
             <Button
                 key="repair"
@@ -124,18 +106,16 @@ const HealthCheck = () => {
     }
 
     // Custom Content Tables not on InnoDB: reported only, the repair never converts them (#1455 L4)
-    const cctEngines = (healthCheck && healthCheck.cct_engines && typeof healthCheck.cct_engines === 'object') ? healthCheck.cct_engines : {};
+    const cctEngines = typeof healthCheck?.cct_engines === 'object' ? healthCheck.cct_engines ?? {} : {};
     const cctEngineNames = Object.keys(cctEngines);
     const tCctEngines = useTranslation("These tables don't use InnoDB, so their records don't roll back and foreign keys can't be added:");
     const tCctEnginesFix = useTranslation("Switch them to InnoDB from the Custom Content Tables list.");
 
-    const renderHealthElement = (element) => {
-        return (
-            <div className={`color-${element === 'ok' ? 'success' : 'danger'}`}>
-                {element}
-            </div>
-        );
-    }
+    const renderHealthElement = (element) => (
+        <div className={`color-${element === 'ok' ? 'success' : 'danger'}`}>
+            {element}
+        </div>
+    );
 
     return (
         <Layout
@@ -155,31 +135,25 @@ const HealthCheck = () => {
                 <Alert style={styleVariants.WARNING}>
                     {fetchingError}
                 </Alert>
+            ) : healthCheck ? (
+                <Card title={useTranslation("Health check")}>
+                    <CardRow
+                        label={useTranslation("Plugin version")}
+                        value={renderHealthElement(healthCheck.version)}
+                    />
+                    <CardRow
+                        label={useTranslation("DB status")}
+                        value={renderHealthElement(healthCheck.db)}
+                    />
+                    <CardRow
+                        label={useTranslation("Cache")}
+                        value={renderHealthElement(healthCheck.cache)}
+                    />
+                </Card>
             ) : (
-                <React.Fragment>
-                    {healthCheck ? (
-                        <React.Fragment>
-                            <Card title={useTranslation("Health check")}>
-                                <CardRow
-                                    label={useTranslation("Plugin version")}
-                                    value={renderHealthElement(healthCheck.version)}
-                                />
-                                <CardRow
-                                    label={useTranslation("DB status")}
-                                    value={renderHealthElement(healthCheck.db)}
-                                />
-                                <CardRow
-                                    label={useTranslation("Cache")}
-                                    value={renderHealthElement(healthCheck.cache)}
-                                />
-                            </Card>
-                        </React.Fragment>
-                    ) : (
-                        <Alert style={styleVariants.WARNING}>
-                            Health check running...
-                        </Alert>
-                    )}
-                </React.Fragment>
+                <Alert style={styleVariants.WARNING}>
+                    Health check running...
+                </Alert>
             )}
         </Layout>
     );

@@ -1,7 +1,7 @@
 import React from 'react';
 import {useSelector} from "react-redux";
-import FieldsPanel from "./FieldsPanel/index.jsx";
-import FieldSettingsPanel from "./FieldSettingsPanel/index.jsx";
+import FieldsPanel from "./FieldsPanel.jsx";
+import FieldSettingsPanel from "./FieldSettingsPanel.jsx";
 
 const Sidebar = () => {
 

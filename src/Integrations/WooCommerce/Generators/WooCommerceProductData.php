@@ -14,11 +14,10 @@ class WooCommerceProductData
     public function generate(): void
     {
         try {
-            $WooCommerceProductData = WooCommerceProductDataRepository::get([]);
+            $productData = WooCommerceProductDataRepository::get([]);
 
-            if (!empty($WooCommerceProductData)) {
-                $wooCommerceProductDataGenerator = new WooCommerceProductDataGenerator(ACPT_Lite_Plugin::getRequest(), $WooCommerceProductData);
-                $wooCommerceProductDataGenerator->generate();
+            if (!empty($productData)) {
+                (new WooCommerceProductDataGenerator(ACPT_Lite_Plugin::getRequest(), $productData))->generate();
             }
         } catch (\Exception $exception) {
             do_action("acpt/error", $exception);

@@ -1,7 +1,5 @@
 import React, {useState} from 'react';
 import {useDispatch, useSelector} from "react-redux";
-import {Icon} from "@iconify/react";
-import {grayColor} from "../../../../utils/colors.jsx";
 import useTranslation from "../../../../hooks/useTranslation.jsx";
 import {unsetActiveBox} from "../../../../redux/reducers/metaStateSlice.jsx";
 import DeleteMetaBoxModal from "../../Modal/DeleteMetaBoxModal.jsx";
@@ -11,6 +9,8 @@ import Input from "../../../../components/Forms/Input.jsx";
 import Button from "../../../../components/Button/index.jsx";
 import {styleVariants} from "../../../../constants/styles.jsx";
 import Label from "../../../../components/Forms/Label.jsx";
+import AutoSlugLabel from "../../../../components/Forms/AutoSlugLabel.jsx";
+import DeselectIcon from "../Commons/DeselectIcon.jsx";
 import {slugify, transliterate} from "transliteration";
 import {alphanumericallyValid} from "../../../../utils/validation.jsx";
 import {debounce} from "../../../../utils/debounce.jsx";
@@ -25,11 +25,12 @@ const BoxSettingsPanel = () => {
 
     const box   = group.boxes?.find(b => b.id === activeBox?.id);
     const index = activeBox?.index ?? 0;
+    const formId = (value) => `boxes.${index}.${value}`;
 
     const {register, formState: {errors}, setValue, setError, clearErrors, resetField} = useFormContext();
 
-    const boxLabel = useWatchedFieldValue(`boxes.${index}.label`, box?.label);
-    const boxName  = useWatchedFieldValue(`boxes.${index}.name`, box?.name);
+    const boxLabel = useWatchedFieldValue(formId("label"), box?.label);
+    const boxName  = useWatchedFieldValue(formId("name"), box?.name);
 
     // manage local state
     // Starts ON for a brand-new/untouched box, but stays OFF for a name
@@ -52,12 +53,12 @@ const BoxSettingsPanel = () => {
     const onChangeLabel = async (label) => {
         if (autoSlug) {
             const slugified = slugify(transliterate(label));
-            setValue(`boxes.${index}.name`, slugified);
+            setValue(formId("name"), slugified);
 
             if (await checkIfNameIsValid(slugified)) {
-                setError(`boxes.${index}.name`, {message: useTranslation("No Meta box duplicate names are allowed")});
+                setError(formId("name"), {message: useTranslation("No Meta box duplicate names are allowed")});
             } else {
-                clearErrors(`boxes.${index}.name`);
+                clearErrors(formId("name"));
             }
         }
     };
@@ -69,23 +70,7 @@ const BoxSettingsPanel = () => {
                     <span>{boxLabel}</span>
                     <span className="color-medium-gray font-size-sm">{boxName}</span>
                 </h3>
-                <Icon
-                    className="cursor-pointer"
-                    role="button"
-                    tabIndex={0}
-                    aria-hidden={false}
-                    aria-label={useTranslation("Deselect")}
-                    onClick={e => { e.preventDefault(); dispatch(unsetActiveBox()); }}
-                    onKeyDown={e => {
-                        if(e.key === 'Enter' || e.key === ' '){
-                            e.preventDefault();
-                            dispatch(unsetActiveBox());
-                        }
-                    }}
-                    icon="bx:x"
-                    width={18}
-                    color={grayColor()}
-                />
+                <DeselectIcon onDeselect={() => dispatch(unsetActiveBox())} />
             </div>
             <div style={{marginBottom: "95px", overflowY: "auto", flex: 1}}>
                 <div className="canvas-settings with-scrollbar">
@@ -93,27 +78,12 @@ const BoxSettingsPanel = () => {
                         <div>
                             <Label
                                 size="xs"
-                                id={`boxes.${index}.label`}
-                                label={
-                                    <div className="flex-between">
-                                        <span>{useTranslation("Label")}</span>
-                                        <button
-                                            type="button"
-                                            className="btn-reset"
-                                            style={{fontWeight: "normal"}}
-                                            onClick={e => {
-                                                e.preventDefault();
-                                                setAutoSlug(!autoSlug);
-                                            }}
-                                        >
-                                            {useTranslation(`${autoSlug ? 'Auto slug ON' : 'Auto slug OFF'}`)}
-                                        </button>
-                                    </div>
-                                }
+                                id={formId("label")}
+                                label={<AutoSlugLabel label={useTranslation("Label")} autoSlug={autoSlug} setAutoSlug={setAutoSlug} />}
                             />
                             <Input
                                 size="xs"
-                                id={`boxes.${index}.label`}
+                                id={formId("label")}
                                 register={register}
                                 errors={errors}
                                 defaultValue={box.label}
@@ -122,7 +92,7 @@ const BoxSettingsPanel = () => {
                                 }, 300)}
                                 onClick={e => {
                                     if(e.target.value === 'meta box title' || e.target.value === 'meta_box_title'){
-                                        resetField(`boxes.${index}.label`);
+                                        resetField(formId("label"));
                                     }
                                 }}
                                 validate={{
@@ -136,25 +106,25 @@ const BoxSettingsPanel = () => {
                         <div>
                             <Label
                                 size="xs"
-                                id={`boxes.${index}.name`}
+                                id={formId("name")}
                                 label={useTranslation("Name")}
                                 isRequired={true}
                             />
                             <Input
                                 size="xs"
-                                id={`boxes.${index}.name`}
+                                id={formId("name")}
                                 register={register}
                                 errors={errors}
                                 defaultValue={box.name}
                                 onChangeCapture={e => {
-                                    setValue(`boxes.${index}.name`, slugify(transliterate(e.target.value)));
+                                    setValue(formId("name"), slugify(transliterate(e.target.value)));
                                     // A direct edit to the slug is a deliberate customization --
                                     // stop auto-syncing it from the label for the rest of this session.
                                     setAutoSlug(false);
                                 }}
                                 onClick={e => {
                                     if(e.target.value === 'meta_box_title'){
-                                        resetField(`boxes.${index}.name`);
+                                        resetField(formId("name"));
                                     }
                                 }}
                                 validate={{

@@ -1,11 +1,3 @@
-/**
- * validate a value for a given field type
- *
- * @param type
- * @param value
- * @return {boolean}
- */
-import {fieldTypes} from "../constants/fields";
 import {wpAjaxRequest} from "./ajax";
 import useTranslation from "../hooks/useTranslation";
 import {reservedTerms} from "../constants/reservedTerms";
@@ -41,15 +33,11 @@ export const isPostTypeNameValid = (post_name) => {
         return 'Post type name is required';
     }
 
-    const size = post_name.length;
-
-    if (size > 20) {
+    if (post_name.length > 20) {
         return 'Max post type name length is 20';
     }
 
-    const matches = post_name.match(/[a-z0-9_-]/g);
-
-    if (matches === null || size !== matches.length) {
+    if (!/^[a-z0-9_-]+$/.test(post_name)) {
         return 'Allowed characters: [Lowercase alphanumeric characters, dashes, and underscores]';
     }
 
@@ -58,23 +46,10 @@ export const isPostTypeNameValid = (post_name) => {
 
 export const asyncIsPostTypeNameValid = async (post_name) => {
 
-    if(
-        typeof post_name !== 'string' ||
-        post_name.length === 0
-    ){
-        return 'Post type name is required';
-    }
+    const valid = isPostTypeNameValid(post_name);
 
-    const size = post_name.length;
-
-    if (size > 20) {
-        return 'Max post type name length is 20';
-    }
-
-    const matches = post_name.match(/[a-z0-9_-]/g);
-
-    if (matches === null || size !== matches.length) {
-        return 'Allowed characters: [Lowercase alphanumeric characters, dashes, and underscores]';
+    if (valid !== true) {
+        return valid;
     }
 
     // check if already exists
@@ -96,9 +71,7 @@ export const isTaxonomySlugValid = (slug) => {
         return 'Slug is required';
     }
 
-    const size = slug.length;
-
-    if (size > 32) {
+    if (slug.length > 32) {
         return 'Max slug length is 32';
     }
 
@@ -106,9 +79,7 @@ export const isTaxonomySlugValid = (slug) => {
         return 'Slug must not collide with any reserved term. Please see the <a href="https://developer.wordpress.org/reference/functions/register_taxonomy/#reserved-terms" target="_blank">official docs</a> for more info';
     }
 
-    const matches = slug.match(/[a-z0-9_-]/g);
-
-    if (matches === null || size !== matches.length) {
+    if (!/^[a-z0-9_-]+$/.test(slug)) {
         return 'Allowed characters: [Lowercase alphanumeric characters, dashes, and underscores]';
     }
 
@@ -117,27 +88,10 @@ export const isTaxonomySlugValid = (slug) => {
 
 export const asyncIsTaxonomySlugValid = async (slug) => {
 
-    if(
-        typeof slug !== 'string' ||
-        slug.length === 0
-    ){
-        return 'Slug is required';
-    }
+    const valid = isTaxonomySlugValid(slug);
 
-    const size = slug.length;
-
-    if (size > 32) {
-        return 'Max slug length is 32';
-    }
-
-    if(reservedTerms.includes(slug)){
-        return 'Slug must not collide with any reserved term. Please see the <a href="https://developer.wordpress.org/reference/functions/register_taxonomy/#reserved-terms" target="_blank">official docs</a> for more info';
-    }
-
-    const matches = slug.match(/[a-z0-9_-]/g);
-
-    if (matches === null || size !== matches.length) {
-        return 'Allowed characters: [Lowercase alphanumeric characters, dashes, and underscores]';
+    if (valid !== true) {
+        return valid;
     }
 
     // check if already exists

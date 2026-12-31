@@ -71,3 +71,19 @@ export const attributesProps = {
     width: PropTypes.string,
     zoom: PropTypes.number,
 };
+
+/**
+ * Props of everything that reads and writes the block attributes
+ */
+export const controlsProps = {
+    attributes: PropTypes.shape(attributesProps).isRequired,
+    setAttributes: PropTypes.func.isRequired,
+};
+
+/**
+ * Props the block editor passes to the edit() component of the ACPT blocks
+ */
+export const blockProps = {
+    ...controlsProps,
+    context: PropTypes.object.isRequired,
+};

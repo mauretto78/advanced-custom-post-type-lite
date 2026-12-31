@@ -10,25 +10,22 @@ const Checkbox = ({id, values, description, validate, register, errors, valueAsA
     return (
         <React.Fragment>
             <div className="flex-column s-8">
-                {Object.keys(values).map((keyName, index) => {
-
-                    return (
-                        <label key={keyName} className="checkbox" htmlFor={`${id}_${index}`}>
-                            <input
-                                name={id}
-                                value={values[keyName]['value']}
-                                defaultChecked={values[keyName]['checked']}
-                                aria-invalid={error ? "true" : "false"}
-                                type="checkbox"
-                                id={`${id}_${index}`}
-                                {...register(valueAsArray ? `${id}[]` : `${id}_${index}`, {...validate})}
-                            />
-                            <span>
-                            {useTranslation(keyName)}
+                {Object.entries(values).map(([key, item], index) => (
+                    <label key={key} className="checkbox" htmlFor={`${id}_${index}`}>
+                        <input
+                            name={id}
+                            value={item.value}
+                            defaultChecked={item.checked}
+                            aria-invalid={error ? "true" : "false"}
+                            type="checkbox"
+                            id={`${id}_${index}`}
+                            {...register(valueAsArray ? `${id}[]` : `${id}_${index}`, {...validate})}
+                        />
+                        <span>
+                            {useTranslation(key)}
                         </span>
-                        </label>
-                    );
-                })}
+                    </label>
+                ))}
                 {error && <div className="invalid-feedback">{error.message}</div>}
             </div>
             {description && (

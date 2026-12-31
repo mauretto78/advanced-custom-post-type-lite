@@ -1,131 +1,63 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import CardRow from "../../../components/Card/CardRow";
-import useTranslation from "../../../hooks/useTranslation";
 import Boolean from "../../../components/Boolean";
 import Card from "../../../components/Card";
+import CardRow from "../../../components/Card/CardRow";
+import useTranslation from "../../../hooks/useTranslation";
 import {customPostTypeProps} from "../../../props/cptTaxonomyProps.js";
 
-const Settings = ({data, isWPGraphQLActive = false}) => {
+const flag = (status) => <Boolean status={status} />;
 
-    if(data.length > 0){
-        return (
-            <Card>
-                {isWPGraphQLActive && (
-                    <React.Fragment>
-                        <CardRow
-                            label={useTranslation("Show the custom post type in WPGraphQL")}
-                            value={<Boolean status={data[0].settings.show_in_graphql}/>}
-                        />
-                        <CardRow
-                            label={useTranslation("GraphQL single name")}
-                            value={data[0].settings.graphql_single_name}
-                        />
-                        <CardRow
-                            label={useTranslation("GraphQL plural name")}
-                            value={data[0].settings.graphql_plural_name}
-                        />
-                    </React.Fragment>
-                )}
-                <CardRow
-                    label={useTranslation("Hierarchical")}
-                    value={<Boolean status={data[0].settings.hierarchical}/>}
-                />
-                <CardRow
-                    label={useTranslation("Is Public")}
-                    value={<Boolean status={data[0].settings.public}/>}
-                />
-                <CardRow
-                    label={useTranslation("Publicly queryable")}
-                    value={<Boolean status={data[0].settings.publicly_queryable}/>}
-                />
-                <CardRow
-                    label={useTranslation("Show in UI")}
-                    value={<Boolean status={data[0].settings.show_ui}/>}
-                />
-                <CardRow
-                    label={useTranslation("Show in menu")}
-                    value={(typeof data[0].settings.show_in_menu === 'string') ? data[0].settings.show_in_menu : <Boolean status={data[0].settings.show_in_menu}/>}
-                />
-                <CardRow
-                    label={useTranslation("Show in nav menus")}
-                    value={<Boolean status={data[0].settings.show_in_nav_menus}/>}
-                />
-                <CardRow
-                    label={useTranslation("Show in admin bar")}
-                    value={<Boolean status={data[0].settings.show_in_admin_bar}/>}
-                />
-                <CardRow
-                    label={useTranslation("Show in REST API")}
-                    value={<Boolean status={data[0].settings.show_in_rest}/>}
-                />
-                <CardRow
-                    label={useTranslation("REST API base slug")}
-                    value={data[0].settings.rest_base}
-                />
-                <CardRow
-                    label={useTranslation("Sorting")}
-                    value={
-                        <div className="i-flex-center s-4">
-                            <span>{data[0].settings.sorting && data[0].settings.sorting.orderBy ? useTranslation(data[0].settings.sorting.orderBy) : useTranslation("Date")}</span>
-                            <span>—</span>
-                            <span>{data[0].settings.sorting && data[0].settings.sorting.direction ? useTranslation(data[0].settings.sorting.direction) : useTranslation("Descending")}</span>
-                        </div>
-                    }
-                />
-                <CardRow
-                    label={useTranslation("Menu position")}
-                    value={data[0].settings.menu_position}
-                />
-                <CardRow
-                    label={useTranslation("Capability Type")}
-                    value={data[0].settings.capability_type}
-                />
-                <CardRow
-                    label={useTranslation("Has archive")}
-                    value={(typeof data[0].settings.has_archive === 'string') ? data[0].settings.has_archive : <Boolean status={data[0].settings.has_archive}/>}
-                />
-                <CardRow
-                    label={useTranslation("Rewrite")}
-                    value={<Boolean status={data[0].settings.rewrite}/>}
-                />
-                {data[0].settings.rewrite && (
-                    <React.Fragment>
-                        <CardRow
-                            label={useTranslation("Custom rewrite rules")}
-                            value={data[0].settings.custom_rewrite}
-                        />
-                        <CardRow
-                            label={useTranslation("With front")}
-                            value={<Boolean status={data[0].settings.with_front}/>}
-                        />
-                        <CardRow
-                            label={useTranslation("Feeds")}
-                            value={<Boolean status={data[0].settings.feeds !== false}/>}
-                        />
-                    </React.Fragment>
-                )}
-                <CardRow
-                    label={useTranslation("Query var")}
-                    value={typeof data[0].settings.query_var === "boolean" ? <Boolean status={data[0].settings.query_var} /> :  data[0].settings.query_var}
-                />
-                <CardRow
-                    label={useTranslation("Custom query var")}
-                    value={data[0].settings.custom_query_var}
-                />
-                <CardRow
-                    label={useTranslation("Front URL prefix")}
-                    value={data[0].settings.front_url_prefix}
-                />
-            </Card>
-        );
-    }
+// a setting that is on/off or a custom text
+const flagOrText = (value) => typeof value === 'string' ? value : flag(value);
 
-    return null;
+const Settings = ({settings, isWPGraphQLActive = false}) => {
+
+    const rows = [
+        ...(isWPGraphQLActive ? [
+            [useTranslation("Show the custom post type in WPGraphQL"), flag(settings.show_in_graphql)],
+            [useTranslation("GraphQL single name"), settings.graphql_single_name],
+            [useTranslation("GraphQL plural name"), settings.graphql_plural_name],
+        ] : []),
+        [useTranslation("Hierarchical"), flag(settings.hierarchical)],
+        [useTranslation("Is Public"), flag(settings.public)],
+        [useTranslation("Publicly queryable"), flag(settings.publicly_queryable)],
+        [useTranslation("Show in UI"), flag(settings.show_ui)],
+        [useTranslation("Show in menu"), flagOrText(settings.show_in_menu)],
+        [useTranslation("Show in nav menus"), flag(settings.show_in_nav_menus)],
+        [useTranslation("Show in admin bar"), flag(settings.show_in_admin_bar)],
+        [useTranslation("Show in REST API"), flag(settings.show_in_rest)],
+        [useTranslation("REST API base slug"), settings.rest_base],
+        [useTranslation("Sorting"), (
+            <div className="i-flex-center s-4">
+                <span>{useTranslation(settings.sorting?.orderBy || "Date")}</span>
+                <span>—</span>
+                <span>{useTranslation(settings.sorting?.direction || "Descending")}</span>
+            </div>
+        )],
+        [useTranslation("Menu position"), settings.menu_position],
+        [useTranslation("Capability Type"), settings.capability_type],
+        [useTranslation("Has archive"), flagOrText(settings.has_archive)],
+        [useTranslation("Rewrite"), flag(settings.rewrite)],
+        ...(settings.rewrite ? [
+            [useTranslation("Custom rewrite rules"), settings.custom_rewrite],
+            [useTranslation("With front"), flag(settings.with_front)],
+            [useTranslation("Feeds"), flag(settings.feeds !== false)],
+        ] : []),
+        [useTranslation("Query var"), typeof settings.query_var === "boolean" ? flag(settings.query_var) : settings.query_var],
+        [useTranslation("Custom query var"), settings.custom_query_var],
+        [useTranslation("Front URL prefix"), settings.front_url_prefix],
+    ];
+
+    return (
+        <Card>
+            {rows.map(([label, value]) => <CardRow key={label} label={label} value={value} />)}
+        </Card>
+    );
 };
 
 Settings.propTypes = {
-    data: PropTypes.arrayOf(PropTypes.shape(customPostTypeProps)).isRequired,
+    settings: customPostTypeProps.settings,
     isWPGraphQLActive: PropTypes.bool,
 };
 

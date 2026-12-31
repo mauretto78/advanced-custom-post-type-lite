@@ -10,9 +10,7 @@ const CacheStats = ({refreshKey = 0}) => {
 
     useEffect(() => {
         wpAjaxRequest("cacheStatsAction", {})
-            .then(res => {
-                setStats(res);
-            })
+            .then(setStats)
             .catch(err => console.error(err))
         ;
     }, [refreshKey]);
@@ -25,36 +23,31 @@ const CacheStats = ({refreshKey = 0}) => {
         );
     }
 
+    const rows = [
+        [useTranslation("INFO"), stats.info ?? "--"],
+        [useTranslation("SIZE"), stats.size ?? "--"],
+        [
+            useTranslation("ITEMS"),
+            <div className="i-flex-center s-4">
+                <span>{stats.itemsCount ?? 0}</span>
+                {stats.items?.length > 0 && <ManageCacheModal items={stats.items} />}
+            </div>
+        ],
+    ];
+
     return (
         <table>
             <tbody>
-                <tr align="left">
-                    <th className="p-4 pl-0">
-                        {useTranslation("INFO")}
-                    </th>
-                    <td>
-                        {stats?.info ?? "--"}
-                    </td>
-                </tr>
-                <tr align="left">
-                    <th className="p-4 pl-0">
-                        {useTranslation("SIZE")}
-                    </th>
-                    <td>
-                        {stats?.size ?? "--"}
-                    </td>
-                </tr>
-                <tr align="left">
-                    <th className="p-4 pl-0">
-                        {useTranslation("ITEMS")}
-                    </th>
-                    <td>
-                        <div className="i-flex-center s-4">
-                            <span>{stats?.itemsCount ?? 0}</span>
-                            {stats?.items?.length > 0 && <ManageCacheModal items={stats?.items} />}
-                        </div>
-                    </td>
-                </tr>
+                {rows.map(([label, value], index) => (
+                    <tr key={index} align="left">
+                        <th className="p-4 pl-0">
+                            {label}
+                        </th>
+                        <td>
+                            {value}
+                        </td>
+                    </tr>
+                ))}
             </tbody>
         </table>
     );

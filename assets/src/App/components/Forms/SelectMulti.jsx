@@ -1,8 +1,10 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import PropTypes from 'prop-types';
 import {get} from 'react-hook-form';
 import {isArray} from '../../utils/objects';
 import useTranslation from "../../hooks/useTranslation";
+import {useEscapeToClose} from "../../hooks/useEscapeToClose";
+import {onActivationKey} from "../../utils/keyboard.jsx";
 import {likeThat} from "../../utils/strings";
 import {sizes} from "../../constants/forms.jsx";
 import {selectValuesPropType} from "../../constants/propShapes.jsx";
@@ -11,32 +13,56 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
 
     const error = get(errors, id);
 
-    const [currentValues, setCurrentValues] = useState((defaultValue && isArray(defaultValue)) ? defaultValue : []);
+    const [currentValues, setCurrentValues] = useState(isArray(defaultValue) ? defaultValue : []);
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const triggerRef = useRef();
 
-    // Escape-to-close, focus restored to the trigger — same pattern as
-    // Modal/DropdownMenu. Scoped to only listen while open.
-    useEffect(() => {
-        if(!dropdownOpen){
-            return;
-        }
+    useEscapeToClose(dropdownOpen, () => setDropdownOpen(false), triggerRef);
 
-        const handleKeyDown = (e) => {
-            if(e.key === 'Escape'){
-                e.stopPropagation();
-                setDropdownOpen(false);
-                triggerRef.current?.focus();
+    const toggleDropdown = () => setDropdownOpen(!dropdownOpen);
+
+    /**
+     * Change the selection and close the dropdown.
+     *
+     * @param {function} update receives the current values, returns the new ones
+     * @param {boolean} clear clear the field error (default: only when there is one)
+     */
+    const updateValues = (update, clear = !!error) => {
+        setCurrentValues((current) => {
+            const newValues = update(current);
+            setValue(id, newValues);
+            setDropdownOpen(false);
+
+            if(clear){
+                clearErrors(id);
             }
-        };
 
-        document.addEventListener("keydown", handleKeyDown);
+            return newValues;
+        });
+    };
 
-        return () => {
-            document.removeEventListener("keydown", handleKeyDown);
-        };
-    }, [dropdownOpen]);
+    /**
+     * The label of a selected value, or the value itself when it doesn't match exactly one option.
+     *
+     * @param {*} value
+     * @return {*}
+     */
+    const labelOf = (value) => {
+        const matches = values.flatMap((element) => {
+            if(element.options){
+                const options = element.options.filter(o => o.value.toString() === value.toString());
+
+                return options.length === 1 ? options : [];
+            }
+
+            return element.value === value ? [element] : [];
+        });
+
+        return matches.length === 1 ? matches[0].label : value;
+    };
+
+    const renderPlaceholder = () => <span>{placeholder || useTranslation('Select items')}</span>;
 
     /**
      *
@@ -44,84 +70,36 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
      */
     const renderItems = () => {
 
+        if(currentValues.length === 0){
+            return renderPlaceholder();
+        }
+
+        // labelOf() throws on options without a value
         try {
-            if(currentValues && isArray(currentValues) && currentValues.length > 0){
-                return (
-                    <React.Fragment>
-                        {currentValues && isArray(currentValues) && currentValues.map((value) => {
+            return currentValues.map((value) => (
+                <span key={value} className="item">
+                    <span className={`label font-size-${size}`}>
+                        {labelOf(value)}
+                    </span>
+                    <button
+                        type="button"
+                        className="btn-reset close-item"
+                        aria-label={useTranslation("Remove item")}
+                        onClick={e => {
+                            e.preventDefault();
+                            e.stopPropagation();
 
-                            /**
-                             *
-                             * @return {*}
-                             */
-                            const renderLabel = () => {
-
-                                const filterValue = values.filter(v => {
-
-                                    if(v.options){
-                                        const filterOptValue = v.options.filter(o => o.value.toString() === value.toString());
-
-                                        return filterOptValue.length === 1;
-                                    }
-
-                                    return v.value === value;
-                                });
-
-                                if(filterValue?.length === 1){
-                                    if(filterValue[0].options){
-                                        const filterOptValue = filterValue[0].options.filter(o => o.value.toString() === value.toString());
-
-                                        if(filterOptValue?.length === 1){
-                                            return filterOptValue[0].label;
-                                        }
-                                    }
-
-                                    return filterValue[0].label;
-                                }
-
-                                return value;
-                            };
-
-                            return (
-                                <span key={value} className="item">
-                                    <span className={`label font-size-${size}`}>
-                                        {renderLabel()}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className="btn-reset close-item"
-                                        aria-label={useTranslation("Remove item")}
-                                        onClick={e => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-
-                                            if(!disabled){
-                                                setCurrentValues((val) => {
-                                                    const newArray = val.filter(v => v !== value);
-                                                    setValue(id, newArray);
-                                                    setDropdownOpen(false);
-
-                                                    if(error){
-                                                        clearErrors(id);
-                                                    }
-
-                                                    return newArray;
-                                                });
-                                            }
-                                        }}
-                                    >
-                                        &times;
-                                </button>
-                            </span>
-                            );
-                        })}
-                    </React.Fragment>
-                );
-            }
-
-            return <span>{placeholder ? placeholder : useTranslation('Select items')}</span>;
+                            if(!disabled){
+                                updateValues(current => current.filter(v => v !== value));
+                            }
+                        }}
+                    >
+                        &times;
+                    </button>
+                </span>
+            ));
         } catch (e) {
-            return <span>{placeholder ? placeholder : useTranslation('Select items')}</span>;
+            return renderPlaceholder();
         }
     };
 
@@ -129,55 +107,28 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
      *
      * @return {*}
      */
-    const renderClearAll = () =>  {
-        return (
-            <button
-                type="button"
-                className="btn-reset close"
-                data-testid={`select-multi-clear-all-${id}`}
-                aria-label={useTranslation("Clear all")}
-                onClick={e => {
-                    e.preventDefault();
-                    e.stopPropagation();
+    const renderClearAll = () => (
+        <button
+            type="button"
+            className="btn-reset close"
+            data-testid={`select-multi-clear-all-${id}`}
+            aria-label={useTranslation("Clear all")}
+            onClick={e => {
+                e.preventDefault();
+                e.stopPropagation();
 
-                    if(!disabled){
-                        setCurrentValues((val) => {
-                            setValue(id, []);
-                            clearErrors(id);
-                            setDropdownOpen(false);
+                if(!disabled){
+                    updateValues(() => [], true);
+                }
+            }}
+        >
+            &times;
+        </button>
+    );
 
-                            return [];
-                        });
-                    }
-                }}
-            >
-                &times;
-            </button>
-        );
-    };
-
-    const flattenValues = (items) => {
-        return items.reduce((acc, item) => {
-            if(item.options){
-                return acc.concat(flattenValues(item.options));
-            }
-
-            return acc.concat(item.value);
-        }, []);
-    };
-
-    const handleSelectAll = () => {
-        setCurrentValues(() => {
-
-            const allValues = flattenValues(values);
-
-            setValue(id, allValues);
-            clearErrors(id);
-            setDropdownOpen(false);
-
-            return allValues;
-        });
-    };
+    const flattenValues = (items) => items.flatMap(
+        item => item.options ? flattenValues(item.options) : item.value
+    );
 
     /**
      *
@@ -185,13 +136,13 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
      */
     const renderDropdown = () => {
 
-        if(maxItems && currentValues?.length >= maxItems){
+        if(maxItems && currentValues.length >= maxItems){
             return null;
         }
 
         const elements = renderListElements(values);
 
-        if(elements?.length === 0){
+        if(elements.length === 0){
             return (
                 <div
                     data-testid={`select-multi-no-items-${id}`}
@@ -215,9 +166,7 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
                         className={`form-control ${size}`}
                         placeholder={useTranslation("Filter items")}
                         defaultValue={searchTerm}
-                        onChange={e => {
-                            setSearchTerm(e.target.value);
-                        }}
+                        onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
                 <ul
@@ -233,7 +182,7 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
                             className="btn-reset"
                             onClick={e => {
                                 e.preventDefault();
-                                handleSelectAll();
+                                updateValues(() => flattenValues(values), true);
                             }}
                         >
                             {useTranslation("Select all")}
@@ -262,7 +211,7 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
             })
             .filter((element) => {
                 if(element.value){
-                    return currentValues.findIndex(v => v === element.value) === -1;
+                    return !currentValues.includes(element.value);
                 }
 
                 return true;
@@ -280,19 +229,7 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
                     );
                 }
 
-                const selectItem = () => {
-                    setCurrentValues((val) => {
-                        const newArray = [...val, element.value];
-                        setValue(id, newArray);
-                        setDropdownOpen(!dropdownOpen);
-
-                        if(error){
-                            clearErrors(id);
-                        }
-
-                        return newArray;
-                    });
-                };
+                const selectItem = () => updateValues(current => [...current, element.value]);
 
                 return (
                     <li
@@ -312,12 +249,7 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
                             e.stopPropagation();
                             selectItem();
                         }}
-                        onKeyDown={(e) => {
-                            if(e.key === 'Enter' || e.key === ' '){
-                                e.preventDefault();
-                                selectItem();
-                            }
-                        }}
+                        onKeyDown={onActivationKey(selectItem)}
                     >
                         {element.label}
                     </li>
@@ -354,18 +286,13 @@ const SelectMulti = ({size= 'default', placeholder, id, disabled = false, defaul
                         e.stopPropagation();
 
                         if(!disabled){
-                            setDropdownOpen(!dropdownOpen);
+                            toggleDropdown();
                         }
                     }}
-                    onKeyDown={(e) => {
-                        if((e.key === 'Enter' || e.key === ' ') && !disabled){
-                            e.preventDefault();
-                            setDropdownOpen(!dropdownOpen);
-                        }
-                    }}
+                    onKeyDown={disabled ? undefined : onActivationKey(toggleDropdown)}
                 >
                     <div data-testid={`select-multi-${id}-items`} className="items">{renderItems()}</div>
-                    {!dropdownOpen && currentValues?.length > 0 && renderClearAll()}
+                    {!dropdownOpen && currentValues.length > 0 && renderClearAll()}
                     <div className="divider"/>
                     <div className="caret"/>
                 </div>

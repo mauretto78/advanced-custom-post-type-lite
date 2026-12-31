@@ -16,14 +16,14 @@ import {fieldIsRepeater, fieldTypes} from "../../../../../constants/fields";
 import {v4 as uuidv4} from "uuid";
 import {metaFieldProps} from "../../../../../props/metaProps.js";
 
-const MetaFieldActions = ({boxIndex, fieldIndex, boxId, field, parentFieldIndex, parentFieldId, parentBlockId}) => {
+const MetaFieldActions = ({fieldIndex, boxId, field, parentFieldId, parentBlockId}) => {
 
     // manage global state
     const dispatch = useDispatch();
     const {group} = useSelector(state => state.metaState);
 
     // manage form state
-    const { formState: {errors}, control } = useFormContext();
+    const { control } = useFormContext();
     const watchedField = useWatch({
         control,
         name: getFormId(group.boxes, boxId, field.id)
@@ -39,13 +39,7 @@ const MetaFieldActions = ({boxIndex, fieldIndex, boxId, field, parentFieldIndex,
         name: getFormId(group.boxes, boxId, field.id, false),
     });
 
-    /**
-     *
-     * @return {*}
-     */
-    const fieldType = () => {
-        return watchedType ? watchedType : field.type;
-    };
+    const type = watchedType ? watchedType : field.type;
 
     const handleAddChildField = () => {
 
@@ -120,7 +114,7 @@ const MetaFieldActions = ({boxIndex, fieldIndex, boxId, field, parentFieldIndex,
                     </button>
                 }
             />
-            {fieldIsRepeater(fieldType()) && (
+            {fieldIsRepeater(type) && (
                 <button
                     type="button"
                     className="btn-reset"
@@ -139,11 +133,9 @@ const MetaFieldActions = ({boxIndex, fieldIndex, boxId, field, parentFieldIndex,
 };
 
 MetaFieldActions.propTypes = {
-    boxIndex: PropTypes.number.isRequired,
     fieldIndex: PropTypes.number.isRequired,
     boxId: PropTypes.string.isRequired,
     field: PropTypes.shape(metaFieldProps).isRequired,
-    parentFieldIndex: PropTypes.string,
     parentFieldId: PropTypes.string,
     parentBlockId: PropTypes.string
 };

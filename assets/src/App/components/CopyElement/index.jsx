@@ -1,18 +1,15 @@
-import React, {useRef} from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import {Icon} from "@iconify/react";
 import {copyToTheClipboard} from "../../utils/misc";
 import {toast} from "react-hot-toast";
 import useTranslation from "../../hooks/useTranslation";
-import {randomAlphabeticString} from "../../utils/strings";
+import {useTooltipId} from "../../hooks/useTooltipId.jsx";
 import {SharedTooltip} from "../Tooltip";
 
 const CopyElement = ({text, size = 'default', testId}) => {
 
-    const tooltipId = useRef(null);
-    if (tooltipId.current === null) {
-        tooltipId.current = "tooltip_" + randomAlphabeticString();
-    }
+    const tooltipId = useTooltipId();
 
     if(!text || typeof text !== 'string') return null;
 
@@ -39,7 +36,7 @@ const CopyElement = ({text, size = 'default', testId}) => {
                 type="button"
                 className="btn-reset copy-element-link"
                 aria-label={copyLabel}
-                data-tooltip-id={tooltipId.current}
+                data-tooltip-id={tooltipId}
                 data-tooltip-content={copyLabel}
                 data-tooltip-place="top"
                 onClick={e => {
@@ -50,7 +47,7 @@ const CopyElement = ({text, size = 'default', testId}) => {
             >
                 <Icon icon="bx:copy" width={iconSize} />
             </button>
-            <SharedTooltip id={tooltipId.current} />
+            <SharedTooltip id={tooltipId} />
         </div>
     );
 };

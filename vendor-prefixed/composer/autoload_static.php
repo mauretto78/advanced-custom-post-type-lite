@@ -4,7 +4,7 @@
 
 namespace ACPT_Lite\Vendor\Composer\Autoload;
 
-class ComposerStaticInitc7123abc9d49822d2c3371c51d86e6a2
+class ComposerStaticInit0bb0f2d887e443d96e92acfab794a698
 {
     public static $prefixLengthsPsr4 = array (
         'A' =>
@@ -192,9 +192,9 @@ class ComposerStaticInitc7123abc9d49822d2c3371c51d86e6a2
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitc7123abc9d49822d2c3371c51d86e6a2::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitc7123abc9d49822d2c3371c51d86e6a2::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitc7123abc9d49822d2c3371c51d86e6a2::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit0bb0f2d887e443d96e92acfab794a698::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit0bb0f2d887e443d96e92acfab794a698::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit0bb0f2d887e443d96e92acfab794a698::$classMap;
 
         }, null, ClassLoader::class);
     }

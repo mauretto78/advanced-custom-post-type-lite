@@ -18,11 +18,12 @@ import InputHidden from "../../../components/Forms/InputHidden";
 import {v4 as uuidv4} from "uuid";
 import {toast} from "react-hot-toast";
 import {saveWooCommerceProductData} from "../../../redux/reducers/saveWooCommerceProductDataSlice";
-import {getErrorMessage} from "../../../utils/errors";
+import {getErrorMessage, getPayloadError} from "../../../utils/errors";
 import {fetchWooCommerceProductData} from "../../../redux/reducers/fetchWooCommerceProductDataSlice";
 import Loader from "../../../components/Loader";
+import {VISIBILITY_LABELS} from "../../../components/WooCommerceProductDataVisibility";
 
-const SaveProductData = ({}) => {
+const SaveProductData = () => {
 
     // manage global state
     const dispatch = useDispatch();
@@ -33,7 +34,7 @@ const SaveProductData = ({}) => {
 
     // manage local state
     const {id} = useParams();
-    const title = (id) ? "Edit WooCommerce product data" : "Create new WooCommerce product data";
+    const title = id ? "Edit WooCommerce product data" : "Create new WooCommerce product data";
     const [isReady, setIsReady] = useState(false);
 
     // manage form state
@@ -41,26 +42,13 @@ const SaveProductData = ({}) => {
         mode: 'all'
     });
 
-    /**
-     *
-     * @return {[*]|null|[*]}
-     */
-    const defaultIcon = () => {
+    const icon = data?.icon;
+    const defaultIcon = icon === undefined ? null : [typeof icon === 'object' ? icon.icon : icon];
 
-        if(data){
-            if(typeof data.icon === 'undefined'){
-                return null;
-            }
-
-            if(typeof data.icon === 'object'){
-                return [data.icon.icon];
-            }
-
-            return [data.icon];
-        }
-
-        return null;
-    };
+    const visibilityOptions = Object.fromEntries(Object.entries(VISIBILITY_LABELS).map(([value, label]) => [label, {
+        value,
+        checked: data?.visibility ? data.visibility.includes(value) : value.startsWith("show_"),
+    }]));
 
     useEffect(() => {
         metaTitle(useTranslation(title));
@@ -90,7 +78,7 @@ const SaveProductData = ({}) => {
                     navigate('/product-data/product');
                     toast.success(useTranslation("Product data successfully saved"));
                 } else {
-                    toast.error(payload.error);
+                    toast.error(getPayloadError(payload));
                 }
             })
             .catch(err => {
@@ -128,7 +116,7 @@ const SaveProductData = ({}) => {
                         link: "/product-data/product"
                     },
                     {
-                        label: id ? useTranslation("Edit WooCommerce product data") : useTranslation("Create new WooCommerce product data")
+                        label: useTranslation(title)
                     }
                 ]}
                 title={title}
@@ -163,7 +151,7 @@ const SaveProductData = ({}) => {
                                 id="icon"
                                 register={register}
                                 setValue={setValue}
-                                defaultValue={defaultIcon()}
+                                defaultValue={defaultIcon}
                                 values={woocommerceIconsList}
                                 clearErrors={clearErrors}
                                 errors={errors}
@@ -178,32 +166,7 @@ const SaveProductData = ({}) => {
                                 register={register}
                                 errors={errors}
                                 id="visibility"
-                                values={{
-                                    "Show in simple products": {
-                                        "value": "show_if_simple",
-                                        "checked":  (data && data.visibility) ? data.visibility.includes("show_if_simple") : true,
-                                    },
-                                    "Show in variable products": {
-                                        "value": "show_if_variable",
-                                        "checked": (data && data.visibility) ? data.visibility.includes("show_if_variable") : true,
-                                    },
-                                    "Show in grouped products": {
-                                        "value": "show_if_grouped",
-                                        "checked": (data && data.visibility) ? data.visibility.includes("show_if_grouped") : true,
-                                    },
-                                    "Show in external products": {
-                                        "value": "show_if_external",
-                                        "checked": (data && data.visibility) ? data.visibility.includes("show_if_external") : true,
-                                    },
-                                    "Hide in virtual products": {
-                                        "value": "hide_if_virtual",
-                                        "checked": (data && data.visibility) ? data.visibility.includes("hide_if_virtual") : false,
-                                    },
-                                    "Hide in external products": {
-                                        "value": "hide_if_external",
-                                        "checked": (data && data.visibility) ? data.visibility.includes("hide_if_external") : false,
-                                    },
-                                }}
+                                values={visibilityOptions}
                             />
                         }
                     />

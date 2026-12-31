@@ -35,26 +35,20 @@ const supportedBelongsTo = [
     metaTypes.MEDIA
 ];
 
+const STYLES = {
+    [metaTypes.TAXONOMY]:    styleVariants.WARNING,
+    TERM_ID:                 styleVariants.WARNING,
+    [metaTypes.COMMENT]:     styleVariants.BORDERED,
+    USER_ID:                 styleVariants.DANGER
+};
+
 const BelongBadge = ({belongsTo, find}) => {
+
     const [findValue, setFindValue] = useState(find);
-
-    let style = styleVariants.SECONDARY;
-
-    if(belongsTo === metaTypes.TAXONOMY || belongsTo === 'TERM_ID'){
-        style = styleVariants.WARNING;
-    }
-
-    if(belongsTo === metaTypes.COMMENT){
-        style = styleVariants.BORDERED;
-    }
-
-    if(belongsTo === "USER_ID"){
-        style = styleVariants.DANGER;
-    }
 
     useEffect(() => {
         if(allowedBelongsTo.includes(belongsTo) && find !== "0"){
-            wpAjaxRequest("fetchFindAction", {belongsTo :belongsTo, id:find})
+            wpAjaxRequest("fetchFindAction", {belongsTo, id: find})
                 .then(res => {
                     setFindValue(res);
                 })
@@ -70,7 +64,7 @@ const BelongBadge = ({belongsTo, find}) => {
     }
 
     return (
-        <Badge style={style}>
+        <Badge style={STYLES[belongsTo] ?? styleVariants.SECONDARY}>
             {findValue}
         </Badge>
     );

@@ -113,20 +113,9 @@ export const dontShowCookieMessage = (location) => {
         "option-pages",
     ];
 
-    let matches = 0;
-
-    pages.map((page) => {
-        if(location === "/"+page){
-            matches++;
-        } else {
-            // pagination
-            const regx = new RegExp( `^/${page}/[a-z0-9]+$` );
-
-            if(regx.test(location)){
-                matches++;
-            }
-        }
-    });
-
-    return matches > 0;
+    return pages.some((page) => (
+        location === "/" + page ||
+        // pagination
+        new RegExp(`^/${page}/[a-z0-9]+$`).test(location)
+    ));
 };

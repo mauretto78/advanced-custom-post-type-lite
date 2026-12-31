@@ -1,9 +1,9 @@
-import React, {useRef} from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import {Icon} from "@iconify/react";
 import {Tooltip as ReactTooltip} from 'react-tooltip';
 import 'react-tooltip/dist/react-tooltip.css'
-import {randomAlphabeticString} from "../../utils/strings";
+import {useTooltipId} from "../../hooks/useTooltipId.jsx";
 import {primaryColor, surfaceColorRaised, baseColor} from "../../utils/colors";
 
 /**
@@ -60,13 +60,7 @@ SharedTooltip.propTypes = {
  */
 const Tooltip = ({label, tip, icon = true}) => {
 
-    // Stable for the component's lifetime so aria-describedby / the react-tooltip
-    // anchor association do not churn on every re-render.
-    const idRef = useRef(null);
-    if (idRef.current === null) {
-        idRef.current = "tooltip_" + randomAlphabeticString();
-    }
-    const id = idRef.current;
+    const id = useTooltipId();
     const descId = `${id}_desc`;
 
     const hasTextLabel = typeof label === 'string';

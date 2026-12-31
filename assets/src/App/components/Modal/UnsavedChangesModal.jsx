@@ -22,17 +22,9 @@ const UnsavedChangesModal = ({when}) => {
 
     const isBlocked = blocker.state === 'blocked';
 
-    const stay = () => {
-        if (blocker.state === 'blocked') {
-            blocker.reset();
-        }
-    };
-
-    const leave = () => {
-        if (blocker.state === 'blocked') {
-            blocker.proceed();
-        }
-    };
+    // reset() and proceed() exist only while the navigation is blocked
+    const stay  = () => isBlocked && blocker.reset();
+    const leave = () => isBlocked && blocker.proceed();
 
     return (
         <Modal

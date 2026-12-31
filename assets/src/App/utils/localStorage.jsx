@@ -2,18 +2,34 @@ import {localStorageVars} from "../constants/localStorage";
 import {arrayUnique} from "./objects";
 
 /**
+ * Always a new array: the callers change it before saving it back.
+ *
+ * @param {string} key
+ * @return {any}
+ */
+const readList = (key) => {
+    const stored = localStorage.getItem(key);
+
+    return stored ? JSON.parse(stored) : [];
+};
+
+const hiddenElementsKey = (belongsTo) => localStorageVars.HIDDEN_ELEMENTS + "_" + belongsTo;
+
+const isBlankId = (id) => id === null || id === undefined || id === '';
+
+const isValidOwner = (belongsTo) => typeof belongsTo === 'string' && belongsTo !== '';
+
+/**
  *
  * @param belongsTo
  * @return {any}
  */
 export const hiddenElements = (belongsTo) => {
-    if(typeof belongsTo !== 'string' || !belongsTo){
+    if(!isValidOwner(belongsTo)){
         return [];
     }
 
-    const key = localStorageVars.HIDDEN_ELEMENTS + "_" + belongsTo;
-
-    return localStorage.getItem(key) ? JSON.parse(localStorage.getItem(key)) : [];
+    return readList(hiddenElementsKey(belongsTo));
 };
 
 /**
@@ -23,23 +39,19 @@ export const hiddenElements = (belongsTo) => {
  * @return {*}
  */
 export const restoreHiddenElement = (id, belongsTo) => {
-    if(id === null || id === undefined || id === '' || typeof belongsTo !== 'string' || !belongsTo){
+    if(isBlankId(id) || !isValidOwner(belongsTo)){
         return;
     }
 
     const elements = hiddenElements(belongsTo);
-    const key = localStorageVars.HIDDEN_ELEMENTS + "_" + belongsTo;
+    const index = elements.indexOf(id);
 
-    if(!elements.includes(id)){
+    if(index === -1){
         return;
     }
 
-    const index = elements.indexOf(id);
-    if (index > -1) {
-        elements.splice(index, 1);
-    }
-
-    localStorage.setItem(key, JSON.stringify(elements));
+    elements.splice(index, 1);
+    localStorage.setItem(hiddenElementsKey(belongsTo), JSON.stringify(elements));
 };
 
 /**
@@ -49,13 +61,11 @@ export const restoreHiddenElement = (id, belongsTo) => {
  * @returns {*}
  */
 export const isElementHidden = (id, belongsTo) => {
-    if(id === null || id === undefined || id === '' || typeof belongsTo !== 'string' || !belongsTo){
+    if(isBlankId(id) || !isValidOwner(belongsTo)){
         return false;
     }
 
-    const elements = hiddenElements(belongsTo);
-
-    return elements.includes(id);
+    return hiddenElements(belongsTo).includes(id);
 };
 
 /**
@@ -66,14 +76,13 @@ export const isElementHidden = (id, belongsTo) => {
  * @param {string} belongsTo - The group or context to which the element belongs.
  */
 export const hideElement = (id, belongsTo) => {
-    if(id === null || id === undefined || id === '' || typeof belongsTo !== 'string' || !belongsTo){
+    if(isBlankId(id) || !isValidOwner(belongsTo)){
         return;
     }
 
     const elements = hiddenElements(belongsTo);
-    const key = localStorageVars.HIDDEN_ELEMENTS + "_" + belongsTo;
     elements.push(id);
-    localStorage.setItem(key, JSON.stringify(elements));
+    localStorage.setItem(hiddenElementsKey(belongsTo), JSON.stringify(elements));
 }
 
 /**
@@ -94,33 +103,19 @@ export const hideElements = (data) => {
         return;
     }
 
-    if(typeof data.belongsTo !== 'string' || !data.belongsTo){
+    const {belongsTo, elements} = data;
+
+    if(!isValidOwner(belongsTo) || !elements){
         return;
     }
 
-    if(!data.elements){
-        return;
-    }
+    const toBeHidden = Object.entries(elements)
+        .filter(([, isHidden]) => isHidden === true)
+        .map(([id]) => id);
 
-    const belongsTo = data.belongsTo;
-    const elements = data.elements;
-    const key = localStorageVars.HIDDEN_ELEMENTS + "_" + belongsTo;
+    const mergedElements = arrayUnique([...hiddenElements(belongsTo), ...toBeHidden]);
 
-    let toBeHidden = [];
-
-    // saved elements
-    const savedElements = hiddenElements(belongsTo);
-
-    // loop elements
-    for (const [key, value] of Object.entries(elements)) {
-        if(value === true){
-            toBeHidden.push(key);
-        }
-    }
-
-    const mergedElements = arrayUnique([...savedElements, ...toBeHidden]);
-
-    localStorage.setItem(key, JSON.stringify(mergedElements));
+    localStorage.setItem(hiddenElementsKey(belongsTo), JSON.stringify(mergedElements));
 };
 
 /**
@@ -133,14 +128,11 @@ export const hideElements = (data) => {
  * @returns {boolean} - Returns `true` if the element ID exists in the saved visibility state, indicating it is closed; otherwise, returns `false`.
  */
 export const savedIsClosed = (elementId) => {
-    if(elementId === null || elementId === undefined || elementId === ''){
+    if(isBlankId(elementId)){
         return false;
     }
 
-    const visibilityState = localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY) ? JSON.parse(localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY)) : [];
-    const indexOf = visibilityState.indexOf(elementId);
-
-    return indexOf !== -1;
+    return readList(localStorageVars.META_ELEMENTS_VISIBILITY).includes(elementId);
 };
 
 /**
@@ -148,15 +140,14 @@ export const savedIsClosed = (elementId) => {
  * @param elementId
  */
 export const saveIsClosed = (elementId) => {
-    if(elementId === null || elementId === undefined || elementId === ''){
+    if(isBlankId(elementId)){
         return;
     }
 
-    const visibilityState = localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY) ? JSON.parse(localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY)) : [];
+    const visibilityState = readList(localStorageVars.META_ELEMENTS_VISIBILITY);
     const indexOf = visibilityState.indexOf(elementId);
-    const savedIsClosed = indexOf !== -1;
 
-    if(savedIsClosed){
+    if(indexOf !== -1){
         visibilityState.splice(indexOf, 1);
     } else {
         visibilityState.push(elementId);
@@ -174,11 +165,11 @@ export const saveIsClosed = (elementId) => {
  */
 export const releaseSaveIsClosed = (elementId) => {
 
-    if(elementId === null || elementId === undefined || elementId === ''){
+    if(isBlankId(elementId)){
         return;
     }
 
-    const visibilityState = localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY) ? JSON.parse(localStorage.getItem(localStorageVars.META_ELEMENTS_VISIBILITY)) : [];
+    const visibilityState = readList(localStorageVars.META_ELEMENTS_VISIBILITY);
     const indexOf = visibilityState.indexOf(elementId);
 
     if(indexOf !== -1){
