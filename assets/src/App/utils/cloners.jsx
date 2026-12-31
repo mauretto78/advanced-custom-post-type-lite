@@ -10,18 +10,13 @@ export const clonePage = (page) => {
 
     const objCopy = {...page};
     const newPageId = uuidv4();
-    let clonedPages = [];
 
     objCopy.id = newPageId;
     objCopy.menuSlug = objCopy.menuSlug + "_copy";
     objCopy.menuTitle = objCopy.menuTitle + " copy";
     objCopy.pageTitle = objCopy.pageTitle + " copy";
     objCopy.isSaved = false;
-    objCopy.children && objCopy.children.map((child, index) => {
-        clonedPages.push(cloneChildPage(newPageId, child));
-    });
-
-    objCopy.children = clonedPages;
+    objCopy.children = (objCopy.children || []).map((child) => cloneChildPage(newPageId, child));
 
     return objCopy;
 };
@@ -36,9 +31,8 @@ export const clonePage = (page) => {
 export const cloneChildPage = (parentId, page) => {
 
     const objCopy = {...page};
-    const newPageId = uuidv4();
 
-    objCopy.id = newPageId;
+    objCopy.id = uuidv4();
     objCopy.parentId = parentId;
     objCopy.menuSlug = objCopy.menuSlug + "_copy";
     objCopy.menuTitle = objCopy.menuTitle + " copy";
@@ -58,23 +52,13 @@ export const cloneBox = (box) => {
 
     const objCopy = {...box};
     const newBoxId = uuidv4();
-    let clonedFields = [];
-    let clonedVisibilityConditions = [];
 
     objCopy.id = newBoxId;
     objCopy.name = objCopy.name + "_copy";
     objCopy.label = objCopy.label + " copy";
     objCopy.isSaved = false;
-    objCopy.fields && objCopy.fields.map((field, index) => {
-        clonedFields.push(cloneField(newBoxId, field));
-    });
-
-    objCopy.visibilityConditions && objCopy.visibilityConditions.map((condition) => {
-        clonedVisibilityConditions.push(cloneVisibilityCondition(newBoxId, null, condition));
-    });
-
-    objCopy.fields = clonedFields;
-    objCopy.visibilityConditions = clonedVisibilityConditions;
+    objCopy.fields = (objCopy.fields || []).map((field) => cloneField(newBoxId, field));
+    objCopy.visibilityConditions = (objCopy.visibilityConditions || []).map(cloneVisibilityCondition);
 
     return objCopy;
 };
@@ -82,16 +66,10 @@ export const cloneBox = (box) => {
 export const cloneWCField = (field) => {
     const objCopy = {...field};
     const newFieldId = uuidv4();
-    let clonedOptions = [];
 
     objCopy.id = newFieldId;
     objCopy.name = objCopy.name + "_copy";
-
-    objCopy.options && objCopy.options.map((option) => {
-        clonedOptions.push(cloneWCOption(newFieldId, option));
-    });
-
-    objCopy.options = clonedOptions;
+    objCopy.options = (objCopy.options || []).map((option) => ({...option, id: uuidv4(), fieldId: newFieldId}));
 
     return objCopy;
 };
@@ -104,28 +82,11 @@ export const cloneWCField = (field) => {
  */
 export const cloneControl = (control) => {
     const objCopy = {...control};
-    const newControlId = uuidv4();
-    let clonedOptions = [];
 
-    objCopy.id = newControlId;
+    objCopy.id = uuidv4();
     objCopy.name = objCopy.name + "_copy";
     objCopy.label = objCopy.label + " copy";
-
-    objCopy.options && objCopy.options.map((option) => {
-        clonedOptions.push({...option, id: uuidv4()});
-    });
-
-    objCopy.options = clonedOptions;
-
-    return objCopy;
-};
-
-const cloneWCOption = (fieldId, option) => {
-    const objCopy = {...option};
-    const newOptionId = uuidv4();
-
-    objCopy.id = newOptionId;
-    objCopy.fieldId = fieldId;
+    objCopy.options = (objCopy.options || []).map((option) => ({...option, id: uuidv4()}));
 
     return objCopy;
 };
@@ -142,12 +103,7 @@ export const cloneField = (boxId, field, parentId = null, parentBlockId = null) 
 
     const objCopy = {...field};
     const newFieldId = uuidv4();
-    let clonedOptions = [];
-    let clonedAdvancedOptions = [];
-    let clonedVisibilityConditions = [];
-    let clonedValidationRules = [];
-    let clonedBlocks = [];
-    let clonedChildren = [];
+    const clonedAdvancedOptions = [];
 
     objCopy.id = newFieldId;
     objCopy.boxId = boxId;
@@ -161,52 +117,22 @@ export const cloneField = (boxId, field, parentId = null, parentBlockId = null) 
         clonedAdvancedOptions[index] = cloneOption(boxId, newFieldId, objCopy.advancedOptions[index]);
     });
 
-    objCopy.options && objCopy.options.map((option) => {
-        clonedOptions.push(cloneOption(boxId, newFieldId, option));
-    });
-
-    objCopy.visibilityConditions && objCopy.visibilityConditions.map((condition) => {
-        clonedVisibilityConditions.push(cloneVisibilityCondition(boxId, newFieldId, condition));
-    });
-
-    objCopy.validationRules && objCopy.validationRules.map((rule) => {
-        clonedValidationRules.push(cloneValidationRule(boxId, newFieldId, rule));
-    });
-
-    objCopy.children && objCopy.children.map((child) => {
-        clonedChildren.push(cloneField(boxId, child, newFieldId));
-    });
-
-    objCopy.blocks && objCopy.blocks.map((block) => {
-        clonedBlocks.push(cloneBlock(boxId, newFieldId, block));
-    });
-
     objCopy.advancedOptions = clonedAdvancedOptions;
-    objCopy.options = clonedOptions;
-    objCopy.validationRules = clonedValidationRules;
-    objCopy.visibilityConditions = clonedVisibilityConditions;
-    objCopy.children = clonedChildren;
-    objCopy.blocks = clonedBlocks;
+    objCopy.options = (objCopy.options || []).map((option) => cloneOption(boxId, newFieldId, option));
+    objCopy.validationRules = (objCopy.validationRules || []).map(cloneValidationRule);
+    objCopy.visibilityConditions = (objCopy.visibilityConditions || []).map(cloneVisibilityCondition);
+    objCopy.children = (objCopy.children || []).map((child) => cloneField(boxId, child, newFieldId));
+    objCopy.blocks = (objCopy.blocks || []).map((block) => cloneBlock(boxId, newFieldId, block));
 
     return objCopy;
 };
 
-const cloneOption = (boxId, fieldId, option) => {
-    const objCopy = {...option};
-    const newOptionId = uuidv4();
+const cloneOption = (boxId, fieldId, option) => ({...option, id: uuidv4(), boxId, fieldId});
 
-    objCopy.id = newOptionId;
-    objCopy.boxId = boxId;
-    objCopy.fieldId = fieldId;
-
-    return objCopy;
-};
-
-const cloneVisibilityCondition = (boxId, fieldId, condition) => {
+const cloneVisibilityCondition = (condition) => {
     const objCopy = {...condition};
-    const newConditionId = uuidv4();
 
-    objCopy.id = newConditionId;
+    objCopy.id = uuidv4();
     objCopy.operator = condition.operator;
     objCopy.value = condition.value;
     objCopy.logic = condition.logic;
@@ -215,11 +141,10 @@ const cloneVisibilityCondition = (boxId, fieldId, condition) => {
     return objCopy;
 };
 
-const cloneValidationRule = (boxId, fieldId, rule) => {
+const cloneValidationRule = (rule) => {
     const objCopy = {...rule};
-    const newRuleId = uuidv4();
 
-    objCopy.id = newRuleId;
+    objCopy.id = uuidv4();
     objCopy.condition = rule.condition;
     objCopy.value = rule.value;
 
@@ -236,14 +161,7 @@ export const cloneBlock = (boxId, fieldId, block) => {
     objCopy.name = block.name + "_copy";
     objCopy.label = block.label + " copy";
     objCopy.isSaved = false;
-
-    let clonedFields = [];
-
-    objCopy.fields && objCopy.fields.map((f, fIndex) => {
-        clonedFields.push(cloneField(boxId, f, null, newBlockId));
-    });
-
-    objCopy.fields = clonedFields;
+    objCopy.fields = (objCopy.fields || []).map((field) => cloneField(boxId, field, null, newBlockId));
 
     return objCopy;
 };

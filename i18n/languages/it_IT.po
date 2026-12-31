@@ -7211,3 +7211,15 @@ msgstr ""
 
 msgid "The table already exists: use \"Sync table\" to apply its definition."
 msgstr "La tabella esiste già: usa \"Sync table\" per applicarne la definizione."
+
+msgid "Address field settings"
+msgstr ""
+
+msgid "Hide the map in the admin"
+msgstr ""
+
+msgid "Type the address"
+msgstr ""
+
+msgid "Type the address and press Enter"
+msgstr ""

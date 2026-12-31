@@ -1589,12 +1589,29 @@ class MetaFieldModel extends AbstractModel implements \JsonSerializable
             $keys[] = $dbName . '_' . ExtraFields::FORGED_BY;
         }
 
-        switch ($this->getType()) {
-            case MetaFieldModel::DATE_TYPE:
-                $keys[] = $dbName . '_' . ExtraFields::FORMAT;
-                break;
+        foreach (self::extraFieldsOf($this->getType()) as $extra) {
+            $keys[] = $dbName . '_' . $extra;
         }
 
-        return array_values(array_unique($keys));
+        return $keys;
+    }
+
+    /**
+     * The ExtraFields a field type stores next to its value, besides "_id" and "_type"
+     * that every field has.
+     *
+     * @param string $type
+     *
+     * @return list<string>
+     */
+    public static function extraFieldsOf(string $type): array
+    {
+        switch ($type) {
+            case self::DATE_TYPE:
+                return [ExtraFields::FORMAT];
+
+            default:
+                return [];
+        }
     }
 }

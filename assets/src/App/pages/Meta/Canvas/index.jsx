@@ -1,5 +1,4 @@
 import React from 'react';
-import PropTypes from 'prop-types';
 import {useDroppable} from "@dnd-kit/core";
 import {SortableContext, verticalListSortingStrategy} from "@dnd-kit/sortable";
 import {useDispatch, useSelector} from "react-redux";
@@ -10,7 +9,7 @@ import {styleVariants} from "../../../constants/styles.jsx";
 import Button from "../../../components/Button/index.jsx";
 import {createBox} from "../../../utils/fields.jsx";
 
-const Canvas = ({groupId}) => {
+const Canvas = () => {
 
     // manage global state
     const dispatch = useDispatch();
@@ -23,8 +22,9 @@ const Canvas = ({groupId}) => {
         data: {isCanvas: true}
     });
 
-    const handleAddBox = () => {
-        dispatch(addBox(createBox(group.boxes ? group.boxes.length : 0)));
+    const handleAddBox = (e) => {
+        e.preventDefault();
+        dispatch(addBox(createBox(boxes.length)));
     };
 
     const handleCanvasClick = () => {
@@ -46,12 +46,11 @@ const Canvas = ({groupId}) => {
                         <div className="flex-column s-12">
                             <h4>{useTranslation("Add a meta box to get started")}</h4>
                             <Button
-                                key="add-box"
                                 type="button"
                                 style={styleVariants.OUTLINED_PRIMARY}
                                 size="sm"
                                 icon="bx:plus"
-                                onClick={e => { e.preventDefault(); handleAddBox(); }}
+                                onClick={handleAddBox}
                             >
                                 {useTranslation("Add meta box")}
                             </Button>
@@ -66,10 +65,6 @@ const Canvas = ({groupId}) => {
             </div>
         </div>
     );
-};
-
-Canvas.propTypes = {
-    groupId: PropTypes.string.isRequired,
 };
 
 export default Canvas;

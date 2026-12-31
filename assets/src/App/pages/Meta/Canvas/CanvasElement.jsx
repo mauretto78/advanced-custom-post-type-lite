@@ -6,8 +6,8 @@ import {useDraggable, useDroppable} from "@dnd-kit/core";
 import {Icon} from "@iconify/react";
 import {setActiveElement, unsetActiveElement} from "../../../redux/reducers/metaStateSlice.jsx";
 import CanvasPreviewElement from "./CanvasPreviewElement.jsx";
-import {useFormContext, useWatch} from "react-hook-form";
-import {metaFieldFormId} from "../../../utils/fields.jsx";
+import {useFormContext} from "react-hook-form";
+import useMetaFieldFormId from "../../../hooks/useMetaFieldFormId.jsx";
 import useWatchedFieldValue from "../../../hooks/useWatchedFieldValue.jsx";
 import useCanvasFieldWidth from "../../../hooks/useCanvasFieldWidth.jsx";
 import useTranslation from "../../../hooks/useTranslation.jsx";
@@ -18,13 +18,11 @@ import useCanvasElementSelection from "../../../hooks/useCanvasElementSelection.
 const CanvasElement = ({field, boxId, boxIndex, fieldIndex, parentFieldId, parentFieldIndex, parentBlockId}) => {
 
     const dispatch = useDispatch();
-    const {group, activeElement} = useSelector(state => state.metaState);
-    const {formState: {errors}, control} = useFormContext();
+    const {activeElement} = useSelector(state => state.metaState);
+    const {formState: {errors}} = useFormContext();
 
-    const fp = (key) => boxId ? metaFieldFormId(group?.boxes ?? [], boxId, field.id, key) : '_noop_';
-
-    const name = useWatchedFieldValue(fp("name"), field.name);
-
+    const formId = useMetaFieldFormId(boxId, field.id);
+    const name = useWatchedFieldValue(formId("name"), field.name);
     const watchedWidth = useCanvasFieldWidth(field, boxId);
 
     const isActive  = activeElement?.id === field.id;

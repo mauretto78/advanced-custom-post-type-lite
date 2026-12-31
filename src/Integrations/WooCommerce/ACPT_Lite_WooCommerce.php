@@ -48,15 +48,7 @@ class ACPT_Lite_WooCommerce extends AbstractIntegration
     {
         static $cached = null;
 
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        if (function_exists("testsAreRunning") && testsAreRunning()) {
-            return $cached = true;
-        }
-
-        return $cached = (new ACPT_Lite_WooCommerce())->isActive();
+        return $cached ?? ($cached = (new ACPT_Lite_WooCommerce())->isActive());
     }
 
     /**
@@ -114,37 +106,11 @@ class ACPT_Lite_WooCommerce extends AbstractIntegration
      */
     public static function isWooCommerceProductAttributePage(string $pagenow): bool
     {
-        if (!self::active()) {
-            return false;
-        }
-
-        if ($pagenow !== "edit.php") {
-            return false;
-        }
-
-        if (!isset($_GET['post_type'])) {
-            return false;
-        }
-
-        if ($_GET['post_type'] !== "product") {
-            return false;
-        }
-
-        if (!isset($_GET['page'])) {
-            return false;
-        }
-
-        if ($_GET['page'] !== "product_attributes") {
-            return false;
-        }
-
-        $id = isset($_GET['edit']) ? absint($_GET['edit']) : 0;
-
-        if (empty($id)) {
-            return false;
-        }
-
-        return true;
+        return self::active()
+            && $pagenow === "edit.php"
+            && ($_GET['post_type'] ?? null) === "product"
+            && ($_GET['page'] ?? null) === "product_attributes"
+            && !empty(absint($_GET['edit'] ?? 0));
     }
 
     /**

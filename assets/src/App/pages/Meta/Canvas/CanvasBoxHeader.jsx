@@ -1,17 +1,17 @@
-import React, {useState} from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import {Icon} from "@iconify/react";
-import {dangerColor, grayColor, primaryColor} from "../../../utils/colors.jsx";
+import {dangerColor, grayColor} from "../../../utils/colors.jsx";
 import {useDispatch} from "react-redux";
-import {addBox, addField, unsetActiveBox} from "../../../redux/reducers/metaStateSlice.jsx";
+import {addBox, addField} from "../../../redux/reducers/metaStateSlice.jsx";
 import DeleteMetaBoxModal from "../Modal/DeleteMetaBoxModal.jsx";
 import useTranslation from "../../../hooks/useTranslation.jsx";
 import {fieldTypes} from "../../../constants/fields.jsx";
 import useWatchedFieldValue from "../../../hooks/useWatchedFieldValue.jsx";
-import {createField, hasUntouchedNewName, NEW_BOX_NAME} from "../../../utils/fields.jsx";
+import {canCopyTheField, createField, hasUntouchedNewName, NEW_BOX_NAME} from "../../../utils/fields.jsx";
 import {cloneBox} from "../../../utils/cloners.jsx";
 import {useFieldArray, useFormContext, useWatch} from "react-hook-form";
-import Tooltip from "../../../components/Tooltip/index.jsx";
+import {CanvasExpandToggle, CanvasHeaderAction, CanvasIconButton} from "../../../components/CanvasLayout/CanvasHeaderActions.jsx";
 import {metaBoxProps} from "../../../props/metaProps.js";
 import NameLabelInlineEdit from "../../../components/CanvasLayout/NameLabelInlineEdit.jsx";
 import CopyMetaBoxModal from "../Modal/CopyMetaBoxModal.jsx";
@@ -19,7 +19,7 @@ import useCanvasElementSelection, {INLINE_EDIT_GUARD} from "../../../hooks/useCa
 import {alphanumericallyValid} from "../../../utils/validation.jsx";
 import useMetaBoxNameValidator from "../../../hooks/useMetaBoxNameValidator.jsx";
 
-const CanvasBoxHeader = ({box, boxIndex, listeners, attributes, isActive, hasErrors, onClick, isExpanded, setIsExpanded}) => {
+const CanvasBoxHeader = ({box, boxIndex, listeners, attributes, isActive, hasErrors, onClick, isExpanded, onToggle}) => {
 
     const dispatch = useDispatch();
 
@@ -53,19 +53,11 @@ const CanvasBoxHeader = ({box, boxIndex, listeners, attributes, isActive, hasErr
         name: "boxes",
     });
 
-
-
-    /**
-     *
-     * @return {boolean}
-     */
-    const canCopyTheBox = () => {
-
-        if(typeof box.isSaved !== 'undefined' && box.isSaved === false){
-            return false
-        }
-
-        return true;
+    const handleDuplicate = (e) => {
+        e.preventDefault();
+        const duplicatedBox = cloneBox(watchedBox);
+        dispatch(addBox(duplicatedBox));
+        append(duplicatedBox);
     };
 
     // #1279: the header is a plain <div>, NOT role="button" — a widget role here
@@ -112,96 +104,29 @@ const CanvasBoxHeader = ({box, boxIndex, listeners, attributes, isActive, hasErr
             {/* Mirrors the card's own hasErrors-driven border (CanvasBox.jsx) so the
                 action icons read as part of the same error state, not just the name. */}
             <div className={`i-flex-center s-4 canvas-header-row__actions ${hasErrors ? 'with-danger-border' : ''}`}>
-                <Tooltip
-                    label={
-                        <button
-                            type="button"
-                            className="btn-reset"
-                            aria-label={useTranslation("Add field")}
-                            onClick={handleAddField}
-                        >
-                            <Icon icon="bx:plus-circle" width={18} color={primaryColor()} />
-                        </button>
-                    }
-                    tip={useTranslation("Add field")}
-                    icon={false}
+                <CanvasHeaderAction
+                    label={useTranslation("Add field")}
+                    icon="bx:plus-circle"
+                    onClick={handleAddField}
                 />
-                <Tooltip
-                    label={
-                        <button
-                            type="button"
-                            className="btn-reset"
-                            aria-label={useTranslation("Duplicate this meta box")}
-                            onClick={e => {
-                                e.preventDefault();
-                                const duplicatedBox = cloneBox(watchedBox);
-                                dispatch(addBox(duplicatedBox));
-                                append(duplicatedBox);
-                            }}
-                        >
-                            <Icon icon="bx:duplicate" width={18} color={primaryColor()} />
-                        </button>
-                    }
-                    tip={useTranslation("Duplicate this meta box")}
-                    icon={false}
+                <CanvasHeaderAction
+                    label={useTranslation("Duplicate this meta box")}
+                    icon="bx:duplicate"
+                    onClick={handleDuplicate}
                 />
-                {canCopyTheBox() && (
-                    <Tooltip
-                        label={
-                            <CopyMetaBoxModal box={box} />
-                        }
-                        tip={useTranslation("Copy this meta box")}
-                        icon={false}
-                    />
+                {canCopyTheField(box.isSaved) && (
+                    <CanvasHeaderAction label={useTranslation("Copy this meta box")}>
+                        <CopyMetaBoxModal box={box} />
+                    </CanvasHeaderAction>
                 )}
-                <Tooltip
-                    label={
-                        <DeleteMetaBoxModal
-                            index={boxIndex}
-                            boxId={box.id}
-                            onAfterDelete={() => dispatch(unsetActiveBox())}
-                            trigger={
-                                <button
-                                    type="button"
-                                    className="btn-reset"
-                                    aria-label={useTranslation("Delete box")}
-                                >
-                                    <Icon icon="bx-trash" width={18} color={dangerColor()} />
-                                </button>
-                            }
-                        />
-                    }
-                    tip={useTranslation("Delete box")}
-                    icon={false}
-                />
-                {/* kept apart from Delete so a click meant to collapse can't land on it (#1469) */}
-                <span className="canvas-header-row__toggle">
-                    <Tooltip
-                        label={
-                            <button
-                                type="button"
-                                className="btn-reset cursor-pointer"
-                                aria-label={useTranslation(isExpanded ? "Collapse" : "Expand")}
-                                onClick={() => setIsExpanded(!isExpanded)}
-                                onKeyDown={e => {
-                                    if(e.key === 'Enter' || e.key === ' '){
-                                        e.preventDefault();
-                                        setIsExpanded(!isExpanded);
-                                    }
-                                }}
-                            >
-                                <Icon
-                                    icon={isExpanded ? "bx:chevron-up" : "bx:chevron-down"}
-                                    width={18}
-                                    color={primaryColor()}
-                                />
-                            </button>
-
-                        }
-                        tip={useTranslation(isExpanded ? "Collapse" : "Expand")}
-                        icon={false}
+                <CanvasHeaderAction label={useTranslation("Delete box")}>
+                    <DeleteMetaBoxModal
+                        index={boxIndex}
+                        boxId={box.id}
+                        trigger={<CanvasIconButton label={useTranslation("Delete box")} icon="bx-trash" color={dangerColor()} />}
                     />
-                </span>
+                </CanvasHeaderAction>
+                <CanvasExpandToggle isExpanded={isExpanded} onToggle={onToggle} />
             </div>
         </div>
     );
@@ -216,7 +141,7 @@ CanvasBoxHeader.propTypes = {
     hasErrors: PropTypes.bool,
     onClick:   PropTypes.func.isRequired,
     isExpanded: PropTypes.bool.isRequired,
-    setIsExpanded: PropTypes.func.isRequired,
+    onToggle: PropTypes.func.isRequired,
 };
 
 export default CanvasBoxHeader;

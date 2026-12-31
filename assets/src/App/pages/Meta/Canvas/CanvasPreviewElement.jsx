@@ -1,8 +1,6 @@
 import PropTypes from 'prop-types';
-import {useSelector} from "react-redux";
-import {useFormContext, useWatch} from "react-hook-form";
 import CanvasPreviewItem from "../../../components/CanvasLayout/CanvasPreviewItem.jsx";
-import {metaFieldFormId} from "../../../utils/fields.jsx";
+import useMetaFieldFormId from "../../../hooks/useMetaFieldFormId.jsx";
 import useWatchedFieldValue from "../../../hooks/useWatchedFieldValue.jsx";
 import useCanvasFieldWidth from "../../../hooks/useCanvasFieldWidth.jsx";
 import CanvasInlineFieldName from "./CanvasInlineFieldName.jsx";
@@ -26,23 +24,9 @@ const SUPER_COMPACT_WIDTH_THRESHOLD = 20;
 
 const CanvasPreviewElement = ({field, boxId, boxIndex, fieldIndex, isActive, hasErrors, listeners, attributes}) => {
 
-    const {group} = useSelector(state => state.metaState);
-    const {control} = useFormContext();
-
-    const fp = (key) => boxId ? metaFieldFormId(group?.boxes ?? [], boxId, field.id, key) : '_noop_';
-
-    const name  = useWatchedFieldValue(fp("name"), field.name);
-    const label = useWatchedFieldValue(fp("label"), field.label);
-
-    const watchedShowInArchive     = useWatch({control, name: fp("showInArchive")});
-    const watchedFilterableInAdmin = useWatch({control, name: fp("filterableInAdmin")});
-    const watchedQuickEdit         = useWatch({control, name: fp("quickEdit")});
-    const watchedIsRequired        = useWatch({control, name: fp("isRequired")});
-
-    const showInArchive     = typeof watchedShowInArchive     === "boolean" ? watchedShowInArchive     : (field.showInArchive     ?? false);
-    const filterableInAdmin = typeof watchedFilterableInAdmin === "boolean" ? watchedFilterableInAdmin : (field.filterableInAdmin ?? false);
-    const quickEdit         = typeof watchedQuickEdit         === "boolean" ? watchedQuickEdit         : (field.quickEdit         ?? false);
-    const isRequired        = typeof watchedIsRequired        === "boolean" ? watchedIsRequired        : (field.isRequired        ?? false);
+    const formId = useMetaFieldFormId(boxId, field.id);
+    const name   = useWatchedFieldValue(formId("name"), field.name);
+    const label  = useWatchedFieldValue(formId("label"), field.label);
 
     const isNestable = NESTABLE_TYPES.includes(field.type);
     const isChildField = !!field.parentId || !!field.blockId;
@@ -69,7 +53,7 @@ const CanvasPreviewElement = ({field, boxId, boxIndex, fieldIndex, isActive, has
                         name={name}
                         label={label}
                         hasErrors={hasErrors}
-                        formId={fp}
+                        formId={formId}
                         boxIndex={boxIndex}
                         fieldIndex={fieldIndex}
                         field={field}
@@ -79,11 +63,11 @@ const CanvasPreviewElement = ({field, boxId, boxIndex, fieldIndex, isActive, has
             middleExtra={
                 !isNestable && !isCompact ? (
                     <CanvasInlineFieldSwitches
-                        formId={fp}
-                        showInArchive={showInArchive}
-                        filterableInAdmin={filterableInAdmin}
-                        quickEdit={quickEdit}
-                        isRequired={isRequired}
+                        formId={formId}
+                        showInArchive={field.showInArchive ?? false}
+                        filterableInAdmin={field.filterableInAdmin ?? false}
+                        quickEdit={field.quickEdit ?? false}
+                        isRequired={field.isRequired ?? false}
                         isChildField={isChildField}
                         fieldType={field.type}
                     />
@@ -94,7 +78,7 @@ const CanvasPreviewElement = ({field, boxId, boxIndex, fieldIndex, isActive, has
                     <CanvasInlineFieldType
                         field={field}
                         boxId={boxId}
-                        formId={fp}
+                        formId={formId}
                     />
                 ) : null
             }

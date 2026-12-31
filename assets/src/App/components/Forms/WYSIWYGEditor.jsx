@@ -10,26 +10,23 @@ import useTranslation from "../../hooks/useTranslation";
 // buttons/pickers with no accessible name at all — this is the "workaround"
 // referenced by the a11y roadmap's Phase 3, applied once here for every
 // WYSIWYGEditor instance rather than per call site.
-const TOOLBAR_BUTTON_LABELS = {
-    'ql-bold': 'Bold',
-    'ql-italic': 'Italic',
-    'ql-underline': 'Underline',
-    'ql-strike': 'Strikethrough',
-    'ql-blockquote': 'Blockquote',
-    'ql-list[value="ordered"]': 'Numbered list',
-    'ql-list[value="bullet"]': 'Bulleted list',
-    'ql-indent[value="-1"]': 'Decrease indent',
-    'ql-indent[value="+1"]': 'Increase indent',
-    'ql-link': 'Insert link',
-    'ql-image': 'Insert image',
-    'ql-video': 'Insert video',
-    'ql-clean': 'Remove formatting',
-};
-
-const TOOLBAR_PICKER_LABELS = {
-    'ql-header': 'Heading style',
-    'ql-font': 'Font',
-    'ql-size': 'Font size',
+const TOOLBAR_LABELS = {
+    'button.ql-bold': 'Bold',
+    'button.ql-italic': 'Italic',
+    'button.ql-underline': 'Underline',
+    'button.ql-strike': 'Strikethrough',
+    'button.ql-blockquote': 'Blockquote',
+    'button.ql-list[value="ordered"]': 'Numbered list',
+    'button.ql-list[value="bullet"]': 'Bulleted list',
+    'button.ql-indent[value="-1"]': 'Decrease indent',
+    'button.ql-indent[value="+1"]': 'Increase indent',
+    'button.ql-link': 'Insert link',
+    'button.ql-image': 'Insert image',
+    'button.ql-video': 'Insert video',
+    'button.ql-clean': 'Remove formatting',
+    '.ql-header .ql-picker-label': 'Heading style',
+    '.ql-font .ql-picker-label': 'Font',
+    '.ql-size .ql-picker-label': 'Font size',
 };
 
 const WYSIWYGEditor = ({id, ariaLabel, setValue, placeholder, validate, register, defaultValue, description, characterLimit = null, className = null, compact = false}) => {
@@ -64,16 +61,8 @@ const WYSIWYGEditor = ({id, ariaLabel, setValue, placeholder, validate, register
             return;
         }
 
-        Object.entries(TOOLBAR_BUTTON_LABELS).forEach(([selector, label]) => {
-            toolbarEl.querySelectorAll(`button.${selector}`).forEach((btn) => {
-                if(!btn.getAttribute('aria-label')){
-                    btn.setAttribute('aria-label', useTranslation(label));
-                }
-            });
-        });
-
-        Object.entries(TOOLBAR_PICKER_LABELS).forEach(([className, label]) => {
-            toolbarEl.querySelectorAll(`.${className} .ql-picker-label`).forEach((el) => {
+        Object.entries(TOOLBAR_LABELS).forEach(([selector, label]) => {
+            toolbarEl.querySelectorAll(selector).forEach((el) => {
                 if(!el.getAttribute('aria-label')){
                     el.setAttribute('aria-label', useTranslation(label));
                 }
@@ -81,7 +70,7 @@ const WYSIWYGEditor = ({id, ariaLabel, setValue, placeholder, validate, register
         });
     }, [ariaLabel]);
 
-    const [editorValue, setEditorValue] = useState(defaultValue ? defaultValue : null);
+    const [editorValue, setEditorValue] = useState(defaultValue || null);
 
     const onEditorStateChange = (editorState) => {
         setEditorValue(editorState);

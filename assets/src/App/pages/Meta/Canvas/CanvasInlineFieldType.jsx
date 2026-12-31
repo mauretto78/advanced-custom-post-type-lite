@@ -16,7 +16,6 @@ const CanvasInlineFieldType = ({field, boxId, formId}) => {
     const {group} = useSelector(state => state.metaState);
     const {register, formState: {errors}} = useFormContext();
     const changeType = useFieldTypeChange({boxId, field, formId});
-    const nestingLevel = fieldNestingLevel(group.boxes, boxId, field.id);
 
     if (!isEditing) {
         return (
@@ -44,7 +43,7 @@ const CanvasInlineFieldType = ({field, boxId, formId}) => {
                 id={formId("type")}
                 errors={errors}
                 defaultValue={field.type}
-                values={fieldsList(nestingLevel)}
+                values={fieldsList(fieldNestingLevel(group.boxes, boxId, field.id))}
                 onChangeCapture={e => {
                     changeType(e.target.value);
                     setIsEditing(false);

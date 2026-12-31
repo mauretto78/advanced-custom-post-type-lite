@@ -1,29 +1,4 @@
 /**
- * Capitalize text
- *
- * @param txt
- * @return {string}
- */
-export const capitalizeTxt = (txt) => {
-    if (typeof txt !== 'string' || !txt.length) return txt ?? '';
-    return txt.charAt(0).toUpperCase() + txt.slice(1);
-};
-
-/**
- * Converts [0,0,20,0,'px'] into 0px 0px 20px 0px
- * @param values
- * @return {string|null}
- */
-export const squaresToString = (values) => {
-
-    if(values && typeof values !== 'undefined'){
-        return values[0]+values[4]+" "+values[1]+values[4]+" "+values[2]+values[4]+" "+values[3]+values[4];
-    }
-
-    return null;
-};
-
-/**
  *
  * @param item
  * @param searchTerm
@@ -31,22 +6,6 @@ export const squaresToString = (values) => {
  */
 export const likeThat = (item, searchTerm) => {
     return item.toString().toLowerCase().indexOf(searchTerm.toString().toLowerCase()) > -1;
-};
-
-/**
- *
- * @param string
- * @return {*}
- */
-export const addSlashes = (string) => {
-    return string.replace(/\\/g, '\\\\').
-    replace(/\u0008/g, '\\b').
-    replace(/\t/g, '\\t').
-    replace(/\n/g, '\\n').
-    replace(/\f/g, '\\f').
-    replace(/\r/g, '\\r').
-    replace(/'/g, '\\\'').
-    replace(/"/g, '\\"');
 };
 
 /**
@@ -81,34 +40,10 @@ export const sluggifyString = (string, maxLength) => {
     let sanitized = '';
 
     if(typeof string === 'string'){
-        sanitized = string.toLowerCase();
-        sanitized = sanitized.replace(" ", "-");
-        sanitized = sanitized.replace(/[^a-z0-9_\-]/g, '-');
+        sanitized = string.toLowerCase().replace(/[^a-z0-9_\-]/g, '-');
     }
 
     return sanitized.substr(0, maxLength ? maxLength : 20);
-};
-
-/**
- * Camelize a string
- *
- * @param str
- * @return {*}
- */
-export const camelize = (str) => {
-    return str.replace(/(?:^\w|[A-Z]|\b\w)/g, function(word, index) {
-        return index === 0 ? word.toLowerCase() : word.toUpperCase();
-    }).replace(/\s+/g, '');
-};
-
-/**
- *
- * @param string
- * @param limit
- * @return {*}
- */
-export const substring = (string, limit = 60) => {
-    return string.substring(0,limit);
 };
 
 /**
@@ -117,7 +52,7 @@ export const substring = (string, limit = 60) => {
  * @return {boolean}
  */
 export const isValidJSON = (str) => {
-    if (str === null || str === undefined || typeof str !== 'string') return false;
+    if (typeof str !== 'string') return false;
     try {
         JSON.parse(str);
         return true;
@@ -128,45 +63,15 @@ export const isValidJSON = (str) => {
 
 /**
  *
- * @param uuid
- * @return {*|boolean}
- */
-export const isValidUuid = (uuid) => {
-    const regex = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000)$/i;
-
-    return typeof uuid === 'string' && regex.test(uuid);
-};
-
-/**
- *
- * @param str
- * @returns {boolean}
- */
-export const isNumeric = (str) => {
-
-    if(typeof str === 'number'){
-        return !isNaN(str);
-    }
-
-    if(typeof str === 'string'){
-        if(str.trim() === ''){
-            return false;
-        }
-
-        return !isNaN(Number(str));
-    }
-
-    return false;
-};
-
-/**
- *
  * @param str
  * @returns {*}
  */
 export const htmlspecialcharsDecode = (str) => {
 
     if (typeof str !== 'string') return str ?? '';
+
+    // called for every translated string, and few contain an entity
+    if (!str.includes('&')) return str;
 
     let string = str.replace(/&#(\d+);/g, function(match, dec) {
         return String.fromCharCode(dec);
@@ -197,16 +102,6 @@ export const randomAlphabeticString = (length = 10) => {
     }
 
     return result;
-};
-
-/**
- *
- * @param regex
- * @param str
- * @return {boolean}
- */
-export const pregMatchAll = (regex, str) => {
-    return str.matchAll(new RegExp(regex, 'g'));
 };
 
 /**

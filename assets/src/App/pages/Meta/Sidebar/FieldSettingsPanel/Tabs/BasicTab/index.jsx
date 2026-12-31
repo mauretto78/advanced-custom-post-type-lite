@@ -2,14 +2,15 @@ import React, {useState} from "react";
 import PropTypes from 'prop-types';
 import Input from "../../../../../../components/Forms/Input";
 import Label from "../../../../../../components/Forms/Label";
+import AutoSlugLabel from "../../../../../../components/Forms/AutoSlugLabel";
 import useTranslation from "../../../../../../hooks/useTranslation";
 import {alphanumericallyValid} from "../../../../../../utils/validation";
-import { fieldHasOptions, fieldIsRelational, fieldsList } from "../../../../../../constants/fields";
+import { fieldHasOptions, fieldsList } from "../../../../../../constants/fields";
 import {useFormContext, useWatch} from "react-hook-form";
 import MetaOptionList from "./MetaOptionList";
 import Select from "../../../../../../components/Forms/Select";
-import {fieldNestingLevel, hasUntouchedNewName, NEW_FIELD_NAME} from "../../../../../../utils/fields";
-import {useDispatch, useSelector} from "react-redux";
+import {fieldNestingLevel, hasUntouchedNewName, isRelationalField, NEW_FIELD_NAME} from "../../../../../../utils/fields";
+import {useSelector} from "react-redux";
 import {slugify, transliterate} from "transliteration";
 import {debounce} from "../../../../../../utils/debounce";
 import WYSIWYGEditor from "../../../../../../components/Forms/WYSIWYGEditor";
@@ -23,7 +24,6 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
 
     // manage global state
     const {group} = useSelector(state => state.metaState);
-    const dispatch = useDispatch();
 
     // mange local state
     // Starts ON for a brand-new/untouched field, but stays OFF for a name
@@ -33,7 +33,7 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
     const [autoSlug, setAutoSlug] = useState(() => !field.name || field.name === slugify(transliterate(field.label ?? '')) || hasUntouchedNewName(field, NEW_FIELD_NAME));
 
     // manage form state
-    const { register, control, formState: {errors}, resetField, reset, setValue, setError, clearErrors } = useFormContext();
+    const { register, control, formState: {errors}, resetField, setValue, setError, clearErrors } = useFormContext();
     const watchedType = useWatch({
         control,
         name: formId("type")
@@ -47,12 +47,11 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
     // calculate nesting levels
     const nestingLevel = fieldNestingLevel(group.boxes, boxId, field.id);
 
-    /**
-     *
-     * @return {*}
-     */
-    const fieldType = () => {
-        return watchedType ? watchedType : field.type;
+    const type = watchedType ? watchedType : field.type;
+
+    const descriptionTexts = {
+        label: useTranslation("The description of this field (showed only on admin panel)"),
+        placeholder: useTranslation("A brief description")
     };
 
     // handle field type change (update redux state) — shared with the inline canvas type editor
@@ -91,20 +90,7 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
                         isRequired={false}
                         id={formId("label")}
                         label={
-                            <div className="flex-between">
-                                <span>{useTranslation("Field label")}</span>
-                                <button
-                                    type="button"
-                                    className="btn-reset"
-                                    style={{fontWeight: "normal"}}
-                                    onClick={e => {
-                                        e.preventDefault();
-                                        setAutoSlug(!autoSlug);
-                                    }}
-                                >
-                                    {useTranslation(`${autoSlug ? 'Auto slug ON' : 'Auto slug OFF'}`)}
-                                </button>
-                            </div>
+                            <AutoSlugLabel label={useTranslation("Field label")} autoSlug={autoSlug} setAutoSlug={setAutoSlug} />
                         }
                     />
                     <Input
@@ -191,23 +177,23 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
                     <Label
                         size="xs"
                         id={formId("description")}
-                        label={useTranslation("The description of this field (showed only on admin panel)")}
+                        label={descriptionTexts.label}
                     />
                     <WYSIWYGEditor
                         compact
                         id={formId("description")}
-                        ariaLabel={useTranslation("The description of this field (showed only on admin panel)")}
+                        ariaLabel={descriptionTexts.label}
                         register={register}
                         setValue={setValue}
                         defaultValue={watchedDescription !== undefined ? watchedDescription : field.description}
-                        placeholder={useTranslation("A brief description")}
+                        placeholder={descriptionTexts.placeholder}
                     />
                 </div>
                 <MetaFieldDefaultValue
                     field={field}
                     formId={formId}
                 />
-                {fieldHasOptions(fieldType()) && (
+                {fieldHasOptions(type) && (
                     <MetaOptionList
                         boxId={boxId}
                         fieldId={field.id}
@@ -218,7 +204,7 @@ const BasicTab = ({formId, boxIndex, fieldIndex, boxId, field}) => {
                         isMulti={false}
                     />
                 )}
-                {fieldIsRelational(fieldType()) && (
+                {isRelationalField(type) && (
                     null
                 )}
             </div>

@@ -206,7 +206,9 @@ abstract class AbstractRepository
     {
         [$query, $params] = static::listQuery($args);
         $skipCache = isset($args['skipCache']) && $args['skipCache'] === true;
-        $rows = ACPT_Lite_DB::getResults($query, $params, 7200, null, $skipCache);
+        // The tag is explicit: this method is inherited, so the default one (the calling class)
+        // would be AbstractRepository, which no write invalidates.
+        $rows = ACPT_Lite_DB::getResults($query, $params, 7200, static::class, $skipCache);
 
         return static::hydrateRows($rows, $args, true);
     }

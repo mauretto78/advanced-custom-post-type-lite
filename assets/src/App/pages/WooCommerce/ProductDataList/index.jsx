@@ -1,44 +1,36 @@
-import React, {useEffect, useReducer, useRef} from 'react';
+import React, {useEffect, useReducer} from 'react';
 import useTranslation from "../../../hooks/useTranslation";
 import Layout from "../../../layout/Layout";
 import {styleVariants} from "../../../constants/styles";
 import ButtonLink from "../../../components/ButtonLink";
 import {useDispatch, useSelector} from "react-redux";
 import {Link, useParams} from "react-router-dom";
-import {filterByLabel} from "../../../utils/objects";
+import {fetchSettingValue} from "../../../utils/objects";
 import Loader from "../../../components/Loader";
-import {metaTitle, refreshPage, isRTLOrientation} from "../../../utils/misc";
+import {metaTitle, isRTLOrientation} from "../../../utils/misc";
 import {fetchWooCommerceProductData} from "../../../redux/reducers/fetchWooCommerceProductDataSlice";
 import Alert from "../../../components/Alert";
 import Pagination from "../../../components/Pagination";
 import ProductDataListElement from "./ProductDataListElement";
-import {FormProvider, useForm, useWatch} from "react-hook-form";
-import {wpAjaxRequest} from "../../../utils/ajax";
-import {toast} from "react-hot-toast";
-import {scrollToTop} from "../../../utils/scroll";
+import {FormProvider, useForm} from "react-hook-form";
+import {runListAction} from "../../../utils/records.jsx";
 import BulkActions from "../../../components/BulkActions";
 import {hideElements, isElementHidden} from "../../../utils/localStorage";
-import {flushCookieMessages, setCookieMessage} from "../../../utils/cookies";
+import {flushCookieMessages} from "../../../utils/cookies";
 
-const ProductDataList = ({}) => {
+const BULK_ACTION_MESSAGES = {
+    delete:    "WooCommerce product data successfully deleted",
+    duplicate: "WooCommerce product data successfully duplicated",
+};
 
-    const globals = document.globals;
-    const settings = globals.settings;
+const ProductDataList = () => {
 
     // re-render component
     const [_, forceUpdate] = useReducer((x) => x + 1, 0);
 
-    // ref
-    const ref = useRef();
-
     // form init
     const methods = useForm({
         mode: 'all'
-    });
-
-    const watchedElements = useWatch({
-        control: methods.control,
-        name: "elements"
     });
 
     // manage global state
@@ -47,7 +39,7 @@ const ProductDataList = ({}) => {
 
     // manage local state
     const {page} = useParams();
-    const perPage = (settings.length > 0 && filterByLabel(settings, 'key', 'records_per_page') !== '') ? filterByLabel(settings, 'key', 'records_per_page').value : 20;
+    const perPage = fetchSettingValue('records_per_page', document.globals.settings, 20);
     const totalPages = Math.ceil( data.count / perPage );
 
     useEffect(() => {
@@ -75,69 +67,31 @@ const ProductDataList = ({}) => {
     const handleSelectAll = (checked) => {
         data.records
             .filter(r => !isElementHidden(r.id, "woo_product_data"))
-            .map((r) => {
+            .forEach((r) => {
                 methods.setValue(`elements.${r.id}`, checked);
             });
     };
 
-    /**
-     * re-render the app when hidden elements are restored
-     */
-    document.addEventListener("restoredElement", function(){
-        forceUpdate();
-    });
+    // re-render the app when hidden elements are restored
+    useEffect(() => {
+        document.addEventListener("restoredElement", forceUpdate);
 
-    /**
-     *
-     * @param data
-     */
+        return () => document.removeEventListener("restoredElement", forceUpdate);
+    }, []);
+
     const onSubmit = (data) => {
+
         methods.reset();
         data.belongsTo = "woo_product_data";
-        const action = data.action;
 
-        if(!action){
+        if(data.action === "hide"){
+            hideElements(data);
+            forceUpdate();
             return;
         }
 
-        switch(action) {
-            // hide elements
-            case "hide":
-                hideElements(data);
-                break;
-
-            // delete elements
-            // duplicate elements
-            case "delete":
-            case "duplicate":
-                wpAjaxRequest('bulkActionsAction', data)
-                    .then(res => {
-                        if(res.success === true){
-
-                            // flush message
-                            switch (action) {
-                                case "delete":
-                                    setCookieMessage("WooCommerce product data successfully deleted");
-                                    break;
-
-                                case "duplicate":
-                                    setCookieMessage("WooCommerce product data successfully duplicated");
-                                    break;
-                            }
-
-                            methods.resetField("elements");
-                            scrollToTop();
-                            refreshPage();
-
-                        } else {
-                            toast.error(res.error);
-                        }
-                    })
-                    .catch(err => {
-                        console.error(err);
-                        toast.error(useTranslation("Unknown error, please retry later"));
-                    })
-                ;
+        if(BULK_ACTION_MESSAGES[data.action]){
+            runListAction('bulkActionsAction', data, BULK_ACTION_MESSAGES[data.action]);
         }
     };
 
@@ -174,12 +128,11 @@ const ProductDataList = ({}) => {
                                         }}>
                                             <label className="checkbox" htmlFor="all" aria-label="Select all">
                                                 <input
-                                                    ref={ref}
                                                     type="checkbox"
                                                     id="all"
                                                     defaultChecked={false}
                                                     onClick={e => {
-                                                        data.records.map((r) => handleSelectAll(e.currentTarget.checked));
+                                                        handleSelectAll(e.currentTarget.checked);
                                                     }}
                                                 />
                                                 <span/>
@@ -204,14 +157,12 @@ const ProductDataList = ({}) => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {data.records && data.records.map((record) => {
+                                    {data.records.map((record) => {
                                         if(!isElementHidden(record.id, "woo_product_data")){
                                             return (
                                                 <ProductDataListElement
                                                     key={record.id}
                                                     record={record}
-                                                    page={page ? page : 1}
-                                                    perPage={perPage}
                                                 />
                                             );
                                         }

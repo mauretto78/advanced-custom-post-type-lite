@@ -178,8 +178,7 @@ class ACPT_Lite_Gutenberg extends AbstractIntegration
         ];
 
         foreach ($generators as $generator) {
-            $g = new $generator();
-            $g->generate();
+            (new $generator())->generate();
         }
     }
 }

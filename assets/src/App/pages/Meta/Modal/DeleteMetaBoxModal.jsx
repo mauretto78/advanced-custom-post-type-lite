@@ -1,36 +1,27 @@
 import React from "react";
 import PropTypes from 'prop-types';
 import useTranslation from "../../../hooks/useTranslation";
-import DeleteModal from "../../../components/Modal/DeleteModal";
 import {useDispatch} from "react-redux";
 import {deleteBox, unsetActiveBox, unsetActiveElement} from "../../../redux/reducers/metaStateSlice";
-import {useFieldArray, useFormContext} from "react-hook-form";
+import DeleteListItemModal from "./DeleteListItemModal";
 
 const DeleteMetaBoxModal = ({index, boxId, trigger, onAfterDelete}) => {
 
     const dispatch = useDispatch();
 
-    const { control } = useFormContext();
-    const { remove } = useFieldArray({
-        control,
-        name: "boxes",
-    });
-
     return (
-        <DeleteModal
+        <DeleteListItemModal
             title={useTranslation('Confirm deleting meta box')}
+            name="boxes"
             trigger={trigger}
-            onConfirm={() => {
+            onConfirm={remove => {
                 dispatch(deleteBox(boxId));
                 dispatch(unsetActiveElement());
                 dispatch(unsetActiveBox());
                 remove(index);
-                if (onAfterDelete) onAfterDelete();
+                onAfterDelete?.();
             }}
-            onCancel={() => {}}
-        >
-            {useTranslation("Are you sure?")}
-        </DeleteModal>
+        />
     );
 };
 

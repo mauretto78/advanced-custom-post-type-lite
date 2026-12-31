@@ -89,7 +89,7 @@ const Modal = ( {title, size = 'medium', visible = false, setVisible = null, tex
         };
     }, [closed]);
 
-    useOutsideClick([node], handleClose);
+    useOutsideClick([node], handleClose, !closed);
 
     if(closed){
         return null;
@@ -112,7 +112,7 @@ const Modal = ( {title, size = 'medium', visible = false, setVisible = null, tex
         >
             <div
                 ref={node}
-                className={`acpt-modal ${size} ${closed ? 'modal-hidden' : 'modal-open'}`}
+                className={`acpt-modal ${size} modal-open`}
                 data-testid={testId ? "modal-"+testId : null}
                 role="dialog"
                 aria-modal="true"

@@ -470,11 +470,15 @@ class ACPT_Lite_Admin
                 ];
             }
 
-            if ($this->pagenow === 'edit.php') {
+            // Only the posts list itself: a plugin page under a post type menu is edit.php too
+            // (edit.php?post_type=x&page=y), and WordPress doesn't load inlineEditPost there (#1501)
+            $screen = get_current_screen();
+
+            if ($this->pagenow === 'edit.php' && $screen !== null && $screen->base === 'edit') {
                 $this->staticJsAssets['quick_edit_js'] = [
                     'path' => $this->assetPath('quick_edit.js'),
                     'module' => false,
-                    'dep'  => [],
+                    'dep'  => ['inline-edit-post'],
                 ];
             }
 

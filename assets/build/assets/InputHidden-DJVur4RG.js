@@ -1,0 +1,1 @@
+import{l as i,P as e}from"./fields-B00p-abe.js";import"./vendor-Cf5faVKY.js";const n=({id:r,value:s,register:p})=>i.jsx("input",{id:r,name:r,type:"hidden",value:s||"",...p(r)});n.propTypes={id:e.string.isRequired,value:e.oneOfType([e.string,e.number]),register:e.func.isRequired};export{n as I};

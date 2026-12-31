@@ -17,6 +17,42 @@ import ContentSettingsTab from "./Tabs/ContentSettingsTab";
 import PerformancesTab from "./Tabs/PerformancesTab";
 import DangerZoneTab from "./Tabs/DangerZoneTab";
 
+// the on/off settings, with their defaults
+const TOGGLES = {
+    sync_language: 1,
+    enable_admin_menu: 1,
+    enable_cpt: 1,
+    enable_tax: 1,
+    enable_meta: 1,
+    enable_cache: 1,
+    enable_meta_cache: 0,
+    delete_unused_tables: 0,
+    delete_tables_when_deactivate: 0,
+    delete_posts: 0,
+    delete_metadata: 0,
+};
+
+// the other settings, with their defaults (cache_config is apart, it must be an object)
+const VALUES = {
+    language: 'en_US',
+    skin: 'light',
+    font: 'Inter',
+    records_per_page: 20,
+    cache_driver: 'files',
+    cache_folder: '',
+};
+
+const storedValues = () => {
+    const stored = (key, defaultValue) => fetchSettingValue(key, document.globals.settings, defaultValue);
+    const cacheConfig = stored("cache_config");
+
+    return {
+        ...Object.fromEntries(Object.entries(TOGGLES).map(([key, defaultValue]) => [key, !!stored(key, defaultValue)])),
+        ...Object.fromEntries(Object.entries(VALUES).map(([key, defaultValue]) => [key, stored(key, defaultValue)])),
+        cache_config: (cacheConfig && typeof cacheConfig === 'object') ? cacheConfig : {folder: "cache"},
+    };
+};
+
 const Settings = () => {
     // manage global state
     const {error: saveError, success: saveSuccess, loading: saveLoading} = useSelector(state => state.saveSettings);
@@ -32,51 +68,11 @@ const Settings = () => {
         flushCookieMessages();
     }, []);
 
-    const settings = document.globals;
-    const fetched = settings.settings;
-
-    const delete_metadata = !!fetchSettingValue("delete_metadata", fetched, 0);
-    const delete_posts = !!fetchSettingValue("delete_posts", fetched,0);
-    const delete_unused_tables = !!fetchSettingValue("delete_unused_tables", fetched,0);
-    const delete_tables_when_deactivate = !!fetchSettingValue("delete_tables_when_deactivate", fetched,0);
-    const enable_cache = !!fetchSettingValue("enable_cache", fetched,1);
-    const enable_meta_cache = !!fetchSettingValue("enable_meta_cache", fetched,0);
-    const cache_driver = fetchSettingValue("cache_driver", fetched,"files");
-    const fetchedCacheConfig = fetchSettingValue("cache_config", fetched,{folder: "cache"});
-    const cache_config = (fetchedCacheConfig && typeof fetchedCacheConfig === 'object') ? fetchedCacheConfig : {folder: "cache"};
-    const cache_folder = fetchSettingValue("cache_folder", fetched,"");
-    const enable_admin_menu = !!fetchSettingValue("enable_admin_menu",fetched, 1);
-    const enable_cpt = !!fetchSettingValue("enable_cpt", fetched,1);
-    const enable_tax = !!fetchSettingValue("enable_tax", fetched,1);
-    const enable_meta = !!fetchSettingValue("enable_meta", fetched,1);
-    const font = fetchSettingValue("font", fetched,'Inter');
-    const skin = fetchSettingValue("skin", fetched,'light');
-    const language = fetchSettingValue("language", fetched,'en_US');
-    const records_per_page = fetchSettingValue("records_per_page", fetched,20);
-    const sync_language = !!fetchSettingValue("sync_language", fetched,1);
+    const values = storedValues();
 
     const methods = useForm({
         mode: 'all',
-        defaultValues: {
-            sync_language: sync_language,
-            enable_cache: enable_cache,
-            enable_meta_cache: enable_meta_cache,
-            cache_driver: cache_driver,
-            cache_config: cache_config,
-            cache_folder: cache_folder,
-            enable_admin_menu: enable_admin_menu,
-            enable_cpt: enable_cpt,
-            enable_tax: enable_tax,
-            enable_meta: enable_meta,
-            delete_metadata: delete_metadata,
-            delete_posts: delete_posts,
-            delete_tables_when_deactivate: delete_tables_when_deactivate,
-            delete_unused_tables: delete_unused_tables,
-            records_per_page: records_per_page,
-            language: language,
-            skin: skin,
-            font: font,
-        }
+        defaultValues: values
     });
 
     useEffect(() => {
@@ -85,24 +81,13 @@ const Settings = () => {
 
     const onSubmit = (data) => {
         dispatch(saveSettings({
-            records_per_page: data.records_per_page,
-            sync_language: data.sync_language ? 1 : 0,
-            enable_admin_menu: data.enable_admin_menu ? 1 : 0,
-            enable_cache: data.enable_cache ? 1 : 0,
-            enable_meta_cache: data.enable_meta_cache ? 1 : 0,
-            cache_driver: data.cache_driver,
+            ...Object.fromEntries(Object.keys(VALUES).map(key => [key, data[key]])),
+            ...Object.fromEntries(Object.keys(TOGGLES).map(key => [key, data[key] ? 1 : 0])),
             cache_config: data.cache_config,
             cache_folder: data.cache_folder ?? "",
-            enable_cpt: data.enable_cpt ? 1 : 0,
-            enable_tax: data.enable_tax ? 1 : 0,
-            enable_meta: data.enable_meta ? 1 : 0,
-            delete_unused_tables: data.delete_unused_tables ? 1 : 0,
-            delete_tables_when_deactivate: data.delete_tables_when_deactivate ? 1 : 0,
-            delete_posts: data.delete_posts ? 1 : 0,
-            delete_metadata: data.delete_metadata ? 1 : 0,
-            language: data.language ? data.language : null,
-            skin: data.skin ? data.skin : null,
-            font: data.font ? data.font : null
+            language: data.language || null,
+            skin: data.skin || null,
+            font: data.font || null
         }));
     };
 
@@ -133,9 +118,9 @@ const Settings = () => {
             style={styleVariants.PRIMARY}
             size="sm"
             icon="bx:save"
-            disabled={!!(!methods.formState.isValid || saveLoading)}
+            disabled={!methods.formState.isValid || saveLoading}
         >
-            {saveLoading ? useTranslation('Loading...') : useTranslation('Save')}
+            {useTranslation(saveLoading ? 'Loading...' : 'Save')}
         </Button>
     ];
 
@@ -152,43 +137,21 @@ const Settings = () => {
                     actions={buttons}
                 >
                     <Tabs
-                        testId={"settings-tabs"}
+                        testId="settings-tabs"
                         halfMargin={true}
                         keepMounted={true}
                     >
                         <Tab title={useTranslation("General settings")}>
-                            <GeneralSettingsTab
-                                font={font}
-                                skin={skin}
-                                language={language}
-                                records_per_page={records_per_page}
-                                enable_admin_menu={enable_admin_menu}
-                                sync_language={sync_language}
-                            />
+                            <GeneralSettingsTab {...values} />
                         </Tab>
                         <Tab title={useTranslation("Content settings")}>
-                           <ContentSettingsTab
-                               enable_cpt={enable_cpt}
-                               enable_meta={enable_meta}
-                               enable_tax={enable_tax}
-                           />
+                            <ContentSettingsTab {...values} />
                         </Tab>
                         <Tab title={useTranslation("Performances")}>
-                            <PerformancesTab
-                                enable_cache={enable_cache}
-                                enable_meta_cache={enable_meta_cache}
-                                cache_driver={cache_driver}
-                                cache_config={cache_config}
-                                cache_folder={cache_folder}
-                            />
+                            <PerformancesTab {...values} />
                         </Tab>
                         <Tab style={styleVariants.DANGER} title={useTranslation("Danger zone")}>
-                            <DangerZoneTab
-                                delete_unused_tables={delete_unused_tables}
-                                delete_tables_when_deactivate={delete_tables_when_deactivate}
-                                delete_posts={delete_posts}
-                                delete_metadata={delete_metadata}
-                            />
+                            <DangerZoneTab {...values} />
                         </Tab>
                     </Tabs>
                 </Layout>

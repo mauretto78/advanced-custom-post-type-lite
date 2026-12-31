@@ -5,6 +5,7 @@ import {get, useFormContext} from "react-hook-form";
 import {mediumGray} from "../../utils/colors.jsx";
 import {debounce} from "../../utils/debounce.jsx";
 import {slugifyName} from "../../utils/slugifyName.jsx";
+import {onActivationKey} from "../../utils/keyboard.jsx";
 import {useOutsideClick} from "../../hooks/useOutsideClick.jsx";
 import useTranslation from "../../hooks/useTranslation.jsx";
 import Tooltip from "../Tooltip";
@@ -52,7 +53,7 @@ const NameLabelInlineEdit = ({
     const [autoSlugOn, setAutoSlugOn] = useState(() => autoSlug && (!name || name === slugifyName(label) || untouched));
     const editRef = useRef(null);
 
-    useOutsideClick([editRef], () => setIsEditing(false));
+    useOutsideClick([editRef], () => setIsEditing(false), isEditing);
 
     const namePath  = formId('name');
     const labelPath = nameOnly ? null : formId('label');
@@ -100,19 +101,19 @@ const NameLabelInlineEdit = ({
         }
     };
 
-    const activate = () => setIsEditing(true);
+    const activate = (e) => {
+        e.stopPropagation();
+        setIsEditing(true);
+    };
 
     if (!isEditing) {
         // primary is styled as the bold label; never fall back to the slug here
         // -- a blank label just means no bold text (the slug still shows, gray,
         // as the secondary). Falling back to `name` rendered the slug with
         // bold-black label styling.
-        const primary = nameOnly
-            ? name
-            : (primaryField === 'name' ? name : label);
-        let secondary = nameOnly
-            ? null
-            : (primaryField === 'name' ? label : name);
+        const nameFirst = nameOnly || primaryField === 'name';
+        const primary   = nameFirst ? name : label;
+        const secondary = nameOnly ? null : (nameFirst ? label : name);
 
         return (
             <span
@@ -120,14 +121,8 @@ const NameLabelInlineEdit = ({
                 role="button"
                 tabIndex={0}
                 aria-label={useTranslation("Rename")}
-                onClick={e => { e.stopPropagation(); activate(); }}
-                onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        activate();
-                    }
-                }}
+                onClick={activate}
+                onKeyDown={onActivationKey(activate)}
             >
                 {primary ? (
                     <strong className={`canvas-text-truncate ${hasErrors ? "color-danger" : "text-bold color-black"}`} title={primary}>{primary}</strong>

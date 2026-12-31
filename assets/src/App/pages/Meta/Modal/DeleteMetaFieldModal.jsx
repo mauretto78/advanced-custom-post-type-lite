@@ -1,22 +1,15 @@
 import React from "react";
 import PropTypes from 'prop-types';
 import useTranslation from "../../../hooks/useTranslation";
-import DeleteModal from "../../../components/Modal/DeleteModal";
 import {useDispatch, useSelector} from "react-redux";
 import {deleteField} from "../../../redux/reducers/metaStateSlice";
-import {useFieldArray, useFormContext} from "react-hook-form";
+import DeleteListItemModal from "./DeleteListItemModal";
 import {getFormId} from "../../../utils/fields";
 
 const DeleteMetaFieldModal = ({boxId, fieldId, fieldIndex, parentFieldId, parentBlockId, trigger, onAfterDelete}) => {
 
     const dispatch = useDispatch();
     const {group} = useSelector(state => state.metaState);
-
-    const { control } = useFormContext();
-    const { remove } = useFieldArray({
-        control,
-        name: getFormId(group.boxes, boxId, fieldId, false),
-    });
 
     // The `fieldIndex` prop is the field's position among a *filtered* sibling list
     // (CanvasBox's root-level fields, or CanvasElementChildren's repeater children) --
@@ -26,22 +19,20 @@ const DeleteMetaFieldModal = ({boxId, fieldId, fieldIndex, parentFieldId, parent
     // nesting, remove() must be called with the field's real flat index, or it silently
     // removes whichever unrelated field happens to sit at the filtered-sibling index.
     const box = group.boxes?.find(b => b.id === boxId);
-    const flatIndex = box?.fields?.findIndex(f => f.id === fieldId);
-    const removeIndex = (typeof flatIndex === 'number' && flatIndex !== -1) ? flatIndex : fieldIndex;
+    const flatIndex = box?.fields?.findIndex(f => f.id === fieldId) ?? -1;
+    const removeIndex = flatIndex !== -1 ? flatIndex : fieldIndex;
 
     return (
-        <DeleteModal
+        <DeleteListItemModal
             title={useTranslation('Confirm deleting meta field')}
+            name={getFormId(group.boxes, boxId, fieldId, false)}
             trigger={trigger}
-            onConfirm={() => {
+            onConfirm={remove => {
                 dispatch(deleteField({boxId, parentFieldId, parentBlockId, fieldId}));
                 remove(removeIndex);
-                if (onAfterDelete) onAfterDelete();
+                onAfterDelete?.();
             }}
-            onCancel={() => {}}
-        >
-            {useTranslation("Are you sure?")}
-        </DeleteModal>
+        />
     );
 };
 

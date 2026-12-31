@@ -1,4 +1,4 @@
-import {filterByLabel, isEmpty} from "./objects.jsx";
+import {fetchSettingValue} from "./objects.jsx";
 
 /**
  * Calculates and returns pagination details based on the total number of items,
@@ -47,10 +47,42 @@ export const getPagination = (page, total) => {
  * @returns {*|number}
  */
 export const getPageSize = () => {
-    const documentGlobals = document.globals;
-    const settings = documentGlobals.settings;
-    const foundSetting = filterByLabel(settings, 'key', 'records_per_page');
-    const pageSize = (settings?.length > 0 && !isEmpty(foundSetting)) ? foundSetting.value : 20;
+    return parseInt(fetchSettingValue('records_per_page', document.globals.settings, 20));
+};
 
-    return parseInt(pageSize);
+/**
+ * The pages to link: the first, the last and those around the current one, with "..." for the gaps.
+ *
+ * @param {number} current zero-based
+ * @param {number} total
+ * @return {(number|string)[]}
+ */
+export const getPageItems = (current, total) => {
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    for (let i = 0; i < total; i++) {
+        if (
+            i === 0 ||
+            i === total - 1 ||
+            (i >= current - 1 && i <= current + 1)
+        ) {
+            range.push(i);
+        }
+    }
+
+    for (let i of range) {
+        if (l !== undefined) {
+            if (i - l === 2) {
+                rangeWithDots.push(l + 1);
+            } else if (i - l > 2) {
+                rangeWithDots.push("...");
+            }
+        }
+        rangeWithDots.push(i);
+        l = i;
+    }
+
+    return rangeWithDots;
 };

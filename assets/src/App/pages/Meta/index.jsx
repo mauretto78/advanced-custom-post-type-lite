@@ -5,7 +5,7 @@ import Button from "../../components/Button";
 import {styleVariants} from "../../constants/styles";
 import {FormProvider, useForm} from "react-hook-form";
 import {changeCurrentAdminMenuLink, metaTitle} from "../../utils/misc";
-import {useLocation, useNavigate, useParams, useSearchParams} from "react-router-dom";
+import {useLocation, useParams, useSearchParams} from "react-router-dom";
 import {useDispatch, useSelector} from "react-redux";
 import {fetchMeta} from "../../redux/reducers/fetchMetaSlice";
 import Loader from "../../components/Loader";
@@ -37,6 +37,15 @@ import {pointerWithin, rectIntersection} from "@dnd-kit/core";
 import {arrayMove} from "@dnd-kit/sortable";
 import useDndSensors from "../../hooks/useDndSensors.jsx";
 import {createDndAnnouncements} from "../../utils/dndAnnouncements.jsx";
+import {fieldTypes} from "../../constants/fields.jsx";
+import {isFieldOrDescendant, hydrateFormBoxes} from "../../utils/flattenFields.jsx";
+import {createBox, createField} from "../../utils/fields.jsx";
+import CanvasLayout from "../../components/CanvasLayout/index.jsx";
+import Sidebar from "./Sidebar/index.jsx";
+import Canvas from "./Canvas/index.jsx";
+import DragOverlayWrapper from "./DragOverlayWrapper.jsx";
+import MetaGroupSettings from "./MetaGroup/MetaGroupSettings.jsx";
+import {buildMetaGroupData, fillMetaGroupForm, findDuplicateNames, mergeReduxBoxesIntoForm} from "../../utils/metaGroupForm.jsx";
 
 // pointerWithin gives better UX for overlapping mouse/touch drops, but a
 // keyboard-driven drag has no real pointer position — dnd-kit falls back to
@@ -48,14 +57,13 @@ const collisionDetection = (args) => {
     const pointerCollisions = pointerWithin(args);
     return pointerCollisions.length > 0 ? pointerCollisions : rectIntersection(args);
 };
-import {fieldTypes} from "../../constants/fields.jsx";
-import {nestFields, isFieldOrDescendant, hydrateFormBoxes} from "../../utils/flattenFields.jsx";
-import {createBox, createField} from "../../utils/fields.jsx";
-import CanvasLayout from "../../components/CanvasLayout/index.jsx";
-import Sidebar from "./Sidebar/index.jsx";
-import Canvas from "./Canvas/index.jsx";
-import DragOverlayWrapper from "./DragOverlayWrapper.jsx";
-import MetaGroupSettings from "./MetaGroup/MetaGroupSettings.jsx";
+
+// A block's fields share its blockId, a repeater's children its parentId, the root fields have neither
+const isInScope = (field, parentId, blockId) => {
+    if (blockId) return field.blockId === blockId;
+    if (parentId) return field.parentId === parentId && !field.blockId;
+    return !field.parentId && !field.blockId;
+};
 
 const Meta = () => {
 
@@ -65,21 +73,17 @@ const Meta = () => {
 
     // manage global state
     const dispatch = useDispatch();
-    const {error: saveError, loading: saveLoading} = useSelector(state => state.saveMeta);
+    const {loading: saveLoading} = useSelector(state => state.saveMeta);
     const {loading} = useSelector(state => state.fetchMeta);
     const {group}   = useSelector(state => state.metaState);
 
     // manage local state
-    const newGroupId = uuidv4();
     const {id}       = useParams();
     const [searchParams] = useSearchParams();
-    const groupId        = id ? id : newGroupId;
+    const groupId        = id || uuidv4();
     const [isSubmitting, setIsSubmitted]       = useState(false);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [fetchError, setFetchError]          = useState(false);
-
-    // manage redirect
-    useNavigate();
 
     // sensors — default (non-sortable) KeyboardSensor coordinateGetter: this
     // one DndContext serves both the SortableContext box-reorder branch and
@@ -156,46 +160,13 @@ const Meta = () => {
         if (json !== prevBoxesJson.current) {
             prevBoxesJson.current = json;
 
-            // Get current RHF values to preserve unsaved user edits
-            const currentBoxes = methods.getValues('boxes') ?? [];
-
-            // Merge: Redux provides structure/order, RHF provides edited values
-            const merged = group.boxes.map(reduxBox => {
-                const rhfBox = currentBoxes.find(b => b?.id === reduxBox.id);
-                if (!rhfBox) return reduxBox; // new box — use Redux values
-
-                // Preserve RHF-edited box properties, apply Redux field order
-                const mergedFields = (reduxBox.fields ?? []).map(reduxField => {
-                    const rhfField = (rhfBox.fields ?? []).find(f => f?.id === reduxField.id);
-                    if (!rhfField) return reduxField; // new field — use Redux values
-
-                // Keep RHF edits but ALWAYS use structural props from Redux
-                    // Merge blocks: Redux is the source of truth for block data
-                    // (block values are read from form BEFORE reorder dispatch)
-                    const reduxBlocks = reduxField.blocks ?? [];
-                    const mergedBlocks = reduxBlocks.map((reduxBlock, bi) => ({
-                        ...reduxBlock,
-                        sort: reduxBlock.sort ?? bi,
-                    }));
-
-                    return {
-                        ...rhfField,
-                        parentId: reduxField.parentId,
-                        blockId: reduxField.blockId,
-                        blocks: mergedBlocks,
-                        visibilityConditions: reduxField.visibilityConditions ?? [],
-                        validationRules: reduxField.validationRules ?? [],
-                        permissions: reduxField.permissions ?? [],
-                    };
-                });
-
-                return {...rhfBox, fields: mergedFields};
-            });
+            // Redux provides the structure and the order, the form the user's unsaved edits
+            const merged = mergeReduxBoxesIntoForm(group.boxes, methods.getValues('boxes') ?? []);
 
             methods.setValue('boxes', merged, {shouldDirty: true});
             setHasUnsavedChanges(true);
         }
-    }, [group.boxes, group]);
+    }, [group]);
 
     // ── Data loading ──────────────────────────────────────────────────────────
 
@@ -224,37 +195,22 @@ const Meta = () => {
 
                     methods.reset();
                     hydrateFromServer(res.payload);
-                    methods.setValue('id', id);
-                    methods.setValue('name', res.payload.name);
-                    methods.setValue('label', res.payload.label);
-                    methods.setValue('display', res.payload.display);
-                    methods.setValue('context', res.payload.context);
-                    methods.setValue('priority', res.payload.priority);
-                    res.payload.belongs?.map((belong, index) => {
-                        methods.setValue(`belongs.${index}.id`, belong.id);
-                        methods.setValue(`belongs.${index}.belongsTo`, belong.belongsTo);
-                        methods.setValue(`belongs.${index}.operator`, belong.operator);
-                        methods.setValue(`belongs.${index}.find`, belong.find);
-                        methods.setValue(`belongs.${index}.logic`, belong.logic);
-                    });
-                    // hydrateFormBoxes() flattens each box's fields (nested
-                    // API shape -> parentId/blockId-linked flat shape,
-                    // matching what Redux's hydrateState already does) so
-                    // nestFields() on submit doesn't clobber Repeater/
-                    // Flexible children with [] before the user ever
-                    // triggers a Redux-driven RHF sync (see ticket #1231).
-                    hydrateFormBoxes(res.payload.boxes).forEach((box, index) => {
-                        methods.setValue(`boxes.${index}`, box);
-                    });
+                    fillMetaGroupForm(
+                        methods.setValue,
+                        id,
+                        res.payload,
+                        hydrateFormBoxes(res.payload.boxes),
+                        ['name', 'label', 'display', 'context', 'priority']
+                    );
                 });
         } else {
             const find      = searchParams.get('find');
             const belongsTo = searchParams.get('belongsTo');
 
-            const newGroupName  = `${find ? find+'_' : ''}group_name`;
-            const newGroupLabel = `${find ? find+' ' : ''}group name`;
+            const newGroupName  = `${find ? `${find}_` : ''}group_name`;
+            const newGroupLabel = `${find ? `${find} ` : ''}group name`;
 
-            let state = {name: newGroupName, label: newGroupLabel};
+            const state = {name: newGroupName, label: newGroupLabel};
 
             methods.reset();
             methods.setValue('name', newGroupName);
@@ -278,8 +234,11 @@ const Meta = () => {
 
     // ── Add box ───────────────────────────────────────────────────────────────
 
-    const handleAddBox = () => {
-        dispatch(addBox(createBox(group.boxes ? group.boxes.length : 0)));
+    const addNewBox = () => {
+        const newBox = createBox(group.boxes?.length ?? 0);
+        dispatch(addBox(newBox));
+
+        return newBox;
     };
 
     // ── Drag & drop ───────────────────────────────────────────────────────────
@@ -297,15 +256,11 @@ const Meta = () => {
             const type          = active.data.current.column?.type ?? fieldTypes.TEXT;
             const overData      = over.data.current ?? {};
             let   targetBoxId   = overData.boxId;
-            const isRepeater    = overData.isRepeater;
-            const isBlockFields = overData.isBlockFields;
             const targetField   = overData.field;
 
             // Dropped on genuinely empty canvas (zero boxes) — auto-create one
             if (!targetBoxId && overData.isCanvas) {
-                const newBox = createBox(group.boxes ? group.boxes.length : 0);
-                dispatch(addBox(newBox));
-                targetBoxId = newBox.id;
+                targetBoxId = addNewBox().id;
             }
 
             if (!targetBoxId) return;
@@ -314,9 +269,9 @@ const Meta = () => {
             let parentFieldId = null;
             let parentBlockId = null;
 
-            if (isRepeater) {
+            if (overData.isRepeater) {
                 parentFieldId = overData.parentFieldId;
-            } else if (isBlockFields) {
+            } else if (overData.isBlockFields) {
                 parentFieldId = overData.parentFieldId;
                 parentBlockId = overData.parentBlockId;
             } else if (targetField) {
@@ -343,8 +298,7 @@ const Meta = () => {
             const oldIndex = boxes.findIndex(b => b.id === active.id);
             const newIndex = boxes.findIndex(b => b.id === overId);
             if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-            const sorted = arrayMove([...boxes], oldIndex, newIndex);
-            dispatch(setBoxes(sorted));
+            dispatch(setBoxes(arrayMove(boxes, oldIndex, newIndex)));
             return;
         }
 
@@ -354,20 +308,15 @@ const Meta = () => {
             const fromBoxId    = active.data.current?.boxId;
             const overData     = over.data.current ?? {};
             const toBoxId      = overData.boxId ?? fromBoxId;
-            const isTopHalf    = overData.isTopHalfElement;
-            const isBottomHalf = overData.isBottomHalfElement;
-            const isLeftHalf   = overData.isLeftHalfElement;
-            const isRightHalf  = overData.isRightHalfElement;
             const targetField  = overData.field;
-            const isRepeater   = overData.isRepeater;
-            const isBlockFields = overData.isBlockFields;
+            const isBefore     = overData.isTopHalfElement || overData.isLeftHalfElement;
 
             if (!activeField || activeField.id === targetField?.id) return;
 
             // ── C1. Drop onto repeater/block area → move field into that parent ──
-            if (isRepeater || isBlockFields) {
+            if (overData.isRepeater || overData.isBlockFields) {
                 const parentFieldId = overData.parentFieldId || null;
-                const parentBlockId = isBlockFields ? (overData.parentBlockId || null) : null;
+                const parentBlockId = (overData.isBlockFields && overData.parentBlockId) || null;
 
                 // Reject dropping a field onto itself or one of its own
                 // descendants (e.g. a Repeater dragged into its own "drop
@@ -384,7 +333,9 @@ const Meta = () => {
                         fieldId: activeField.id,
                         fromBoxId,
                         toBoxId,
-                        insertBeforeFieldId: null
+                        insertBeforeFieldId: null,
+                        parentFieldId,
+                        parentBlockId
                     }));
                 }
 
@@ -412,23 +363,18 @@ const Meta = () => {
 
                     // 2. Reorder within the new scope to place near the target field
                     if (targetField) {
-                        const freshBox = group.boxes.find(b => b.id === fromBoxId);
-                        const newScopeFields = (freshBox?.fields ?? []).filter(f => {
-                            if (f.id === activeField.id) return true; // include the moved field (with its old scope data still)
-                            if (targetBlockId) return f.blockId === targetBlockId;
-                            if (targetParentId) return f.parentId === targetParentId && !f.blockId;
-                            return !f.parentId && !f.blockId;
-                        });
+                        const newScopeFields = (box?.fields ?? []).filter(f =>
+                            f.id !== activeField.id && isInScope(f, targetParentId, targetBlockId)
+                        );
 
                         // Place the moved field next to the target
-                        const withoutActive = newScopeFields.filter(f => f.id !== activeField.id);
-                        const targetIdx = withoutActive.findIndex(f => f.id === targetField.id);
-                        const insertIdx = (isTopHalf || isLeftHalf) ? targetIdx : targetIdx + 1;
-                        withoutActive.splice(insertIdx === -1 ? withoutActive.length : insertIdx, 0, updatedField);
+                        const targetIdx = newScopeFields.findIndex(f => f.id === targetField.id);
+                        const insertIdx = isBefore ? targetIdx : targetIdx + 1;
+                        newScopeFields.splice(insertIdx === -1 ? newScopeFields.length : insertIdx, 0, updatedField);
 
                         dispatch(setFields({
                             boxId: fromBoxId,
-                            sortedFields: withoutActive,
+                            sortedFields: newScopeFields,
                             parentFieldId: targetParentId,
                             parentBlockId: targetBlockId
                         }));
@@ -437,16 +383,12 @@ const Meta = () => {
                 }
 
                 // Same scope — reorder
-                const scopeFields = (box?.fields ?? []).filter(f => {
-                    if (sourceBlockId) return f.blockId === sourceBlockId;
-                    if (sourceParentId) return f.parentId === sourceParentId && !f.blockId;
-                    return !f.parentId && !f.blockId;
-                });
+                const scopeFields = (box?.fields ?? []).filter(f => isInScope(f, sourceParentId, sourceBlockId));
 
                 const oldIndex = scopeFields.findIndex(f => f.id === activeField.id);
                 const newIndex = targetField ? scopeFields.findIndex(f => f.id === targetField.id) : scopeFields.length;
                 if (oldIndex === -1) return;
-                const insertAt = (isTopHalf || isLeftHalf) ? newIndex : (targetField ? newIndex + 1 : newIndex);
+                const insertAt = (isBefore || !targetField) ? newIndex : newIndex + 1;
                 const sorted   = arrayMove(scopeFields, oldIndex, insertAt <= oldIndex ? insertAt : insertAt - 1);
 
                 dispatch(setFields({
@@ -457,12 +399,13 @@ const Meta = () => {
                 }));
             } else {
                 // ── C3. Cross-box — move ──
-                const insertBeforeFieldId = (isTopHalf || isLeftHalf) ? targetField?.id : undefined;
                 dispatch(moveField({
                     fieldId: activeField.id,
                     fromBoxId,
                     toBoxId,
-                    insertBeforeFieldId: insertBeforeFieldId ?? null
+                    insertBeforeFieldId: (isBefore && targetField?.id) || null,
+                    parentFieldId: targetField?.parentId,
+                    parentBlockId: targetField?.blockId
                 }));
             }
         }
@@ -479,19 +422,9 @@ const Meta = () => {
         // createField() default can carry a duplicate name that
         // formState.errors can never catch. The meta key is <box>_<field>, so
         // field names only need to be unique within their own box (#1421/#1422).
-        const duplicates = [];
-        (data.boxes ?? []).forEach((box) => {
-            const seenByName = new Map();
-            (box.fields ?? []).forEach((f) => {
-                if (!f?.name) return;
-                const key = f.name.toLowerCase();
-                if (seenByName.has(key)) {
-                    duplicates.push({boxLabel: box.label || box.name, name: f.name, labelA: seenByName.get(key), labelB: f.label || f.name});
-                } else {
-                    seenByName.set(key, f.label || f.name);
-                }
-            });
-        });
+        const duplicates = (data.boxes ?? []).flatMap(box =>
+            findDuplicateNames(box.fields).map(duplicate => ({...duplicate, boxLabel: box.label || box.name}))
+        );
 
         if (duplicates.length > 0) {
             duplicates.forEach(({boxLabel, name, labelA, labelB}) => {
@@ -505,17 +438,7 @@ const Meta = () => {
         // added and never clicked into can carry a colliding name. Two boxes in
         // one group sharing an internal name silently corrupts value reads
         // (getMetaFieldByName keys on <box>_<field> with no group scope).
-        const boxDuplicates = [];
-        const seenBoxName = new Map();
-        (data.boxes ?? []).forEach((box) => {
-            if (!box?.name) return;
-            const key = box.name.toLowerCase();
-            if (seenBoxName.has(key)) {
-                boxDuplicates.push({name: box.name, labelA: seenBoxName.get(key), labelB: box.label || box.name});
-            } else {
-                seenBoxName.set(key, box.label || box.name);
-            }
-        });
+        const boxDuplicates = findDuplicateNames(data.boxes);
 
         if (boxDuplicates.length > 0) {
             boxDuplicates.forEach(({name, labelA, labelB}) => {
@@ -526,77 +449,7 @@ const Meta = () => {
 
         setIsSubmitted(true);
 
-        // Merge Redux-managed properties (visibilityConditions, validationRules, permissions)
-        // into the form data.
-        //
-        // - Redux is the source of truth for WHICH items exist (add/delete modify the array).
-        // - RHF is the source of truth for the CONTENT of each item (user edits type, operator, value…).
-        //
-        // Strategy: take the array from Redux (correct items), but for each item,
-        // prefer the RHF version (which has user edits) if available.
-        const mergeArrayByIdPreferForm = (formArray, reduxArray) => {
-            if (!reduxArray || reduxArray.length === 0) return [];
-
-            return reduxArray.map((reduxItem, index) => {
-                if (!reduxItem) return reduxItem;
-
-                // Try to find the form version by ID, or by index as fallback
-                const formItem = formArray?.find(fi => fi?.id === reduxItem.id)
-                    ?? formArray?.[index];
-
-                // If form has a version with the same ID, use it (has user edits)
-                if (formItem && formItem.id === reduxItem.id) {
-                    return formItem;
-                }
-
-                // Otherwise use Redux version (newly added item, tab never opened)
-                return reduxItem;
-            });
-        };
-
-        const mergeReduxFieldData = (formFields, reduxFields) => {
-            if (!formFields || !reduxFields) return formFields ?? [];
-
-            return formFields.map(formField => {
-                if (!formField) return formField;
-                const reduxField = reduxFields.find(rf => rf?.id === formField.id);
-                if (!reduxField) return formField;
-
-                return {
-                    ...formField,
-                    visibilityConditions: mergeArrayByIdPreferForm(
-                        formField.visibilityConditions,
-                        reduxField.visibilityConditions
-                    ),
-                    validationRules: mergeArrayByIdPreferForm(
-                        formField.validationRules,
-                        reduxField.validationRules
-                    ),
-                    permissions: mergeArrayByIdPreferForm(
-                        formField.permissions,
-                        reduxField.permissions
-                    ),
-                };
-            });
-        };
-
-        // Reconstruct nested children/block-fields for backend compatibility
-        const submitData = {
-            ...data,
-            boxes: (data.boxes ?? []).map((box, boxIndex) => {
-                const reduxBox = group.boxes?.[boxIndex] ?? group.boxes?.find(b => b.id === box?.id);
-                const mergedFields = mergeReduxFieldData(box.fields, reduxBox?.fields);
-
-                return {
-                    ...box,
-                    visibilityConditions: mergeArrayByIdPreferForm(
-                        box.visibilityConditions,
-                        reduxBox?.visibilityConditions
-                    ),
-                    fields: nestFields(mergedFields ?? [])
-                };
-            })
-        };
+        const submitData = buildMetaGroupData(data, group.boxes);
 
         dispatch(saveMeta(submitData))
             .then(res => {
@@ -606,6 +459,11 @@ const Meta = () => {
                     setHasUnsavedChanges(false);
                     toast.success(useTranslation("Meta group settings successfully saved"));
                     hydrateFromServer(submitData);
+                    // same order as Redux: the inputs find their field by its index there
+                    methods.setValue('boxes', mergeReduxBoxesIntoForm(
+                        hydrateFormBoxes(submitData.boxes),
+                        methods.getValues('boxes') ?? []
+                    ));
                     updateDocumentGlobalsVar(submitData);
                     scrollToTop();
                 } else {
@@ -615,7 +473,7 @@ const Meta = () => {
                     // {success, error} shape. payload?.error is undefined on a string, so this
                     // branch used to always fall back to the generic message and silently drop
                     // the real network error (the .catch() below is effectively unreachable).
-                    const errorMessage = (payload && payload.error)
+                    const errorMessage = payload?.error
                         || (typeof payload === 'string' && payload)
                         || useTranslation("An unexpected error has occurred");
                     toast.error(errorMessage);
@@ -631,10 +489,9 @@ const Meta = () => {
     };
 
     const updateDocumentGlobalsVar = (data) => {
-        let newMeta = [];
-        document.globals.globals.find.meta.map((g) => {
-            newMeta.push(g.value === data.id ? {value: data.id, label: data.name} : g);
-        });
+        const newMeta = document.globals.globals.find.meta.map(
+            g => g.value === data.id ? {value: data.id, label: data.name} : g
+        );
         document.globals = {
             ...document.globals,
             globals: {
@@ -652,7 +509,7 @@ const Meta = () => {
             style={styleVariants.OUTLINED_PRIMARY}
             size="sm"
             icon="bx:plus"
-            onClick={e => { e.preventDefault(); handleAddBox(); }}
+            onClick={e => { e.preventDefault(); addNewBox(); }}
         >
             {useTranslation("Add meta box")}
         </Button>,
@@ -687,7 +544,7 @@ const Meta = () => {
                             {label: useTranslation("Manage meta fields")}
                         ]}
                     >
-                        <MetaGroupSettings groupId={groupId} />
+                        <MetaGroupSettings />
                         <CanvasLayout
                             id={`meta-canvas-layout${id ? '-'+id : ''}`}
                             preferenceId={id}
@@ -698,7 +555,7 @@ const Meta = () => {
                             onDragEnd={handleOnDragEnd}
                             collisionDetection={collisionDetection}
                             sidebar={<Sidebar />}
-                            canvas={<Canvas groupId={groupId} />}
+                            canvas={<Canvas />}
                             dragOverlay={<DragOverlayWrapper />}
                         />
                     </Layout>

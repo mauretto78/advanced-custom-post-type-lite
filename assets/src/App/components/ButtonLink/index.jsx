@@ -1,40 +1,22 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {Link} from 'react-router-dom';
-import {Icon} from "@iconify/react";
+import ButtonContent from "../Button/ButtonContent.jsx";
 import {styleVariants} from "../../constants/styles";
 import {sizes} from "../../constants/forms.jsx";
-
-const iconWidth = (size) => {
-    if (size === 'xs') return 14;
-    if (size === 'sm') return 16;
-    return 18;
-};
 
 const ButtonLink = ({style = 'default', size = 'default', to, target, icon, iconPosition = 'left', children, testId, ariaLabel}) => {
     return (
         <Link
-            to={to ? to : '#'}
+            to={to || '#'}
             target={target}
             className={`acpt-btn acpt-btn-${style} acpt-btn-${size}`}
             data-testid={testId ? "button-"+testId : null}
             aria-label={ariaLabel}
         >
-            {icon ? (
-                <span className="i-flex-center">
-                    {iconPosition === 'left' ? (
-                        <React.Fragment>
-                            <Icon icon={icon} width={iconWidth(size)} />
-                            {children}
-                        </React.Fragment>
-                    ) : (
-                        <React.Fragment>
-                            {children}
-                            <Icon icon={icon} width={iconWidth(size)} />
-                        </React.Fragment>
-                    ) }
-                </span>
-            ) : children}
+            <ButtonContent icon={icon} iconPosition={iconPosition} size={size}>
+                {children}
+            </ButtonContent>
         </Link>
     );
 };

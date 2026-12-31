@@ -10,12 +10,7 @@ const ScrollToTop = () =>{
     const [visible, setVisible] = useState(false);
 
     const toggleVisible = () => {
-        const scrolled = document.documentElement.scrollTop;
-        if (scrolled > 300){
-            setVisible(true)
-        } else if (scrolled <= 300){
-            setVisible(false)
-        }
+        setVisible(document.documentElement.scrollTop > 300);
     };
 
     useEffect(() => {

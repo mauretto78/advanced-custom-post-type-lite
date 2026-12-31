@@ -1,5 +1,4 @@
-import {useSelector} from "react-redux";
-import {metaFieldFormId} from "../utils/fields.jsx";
+import useMetaFieldFormId from "./useMetaFieldFormId.jsx";
 import useWatchedFieldValue from "./useWatchedFieldValue.jsx";
 
 /**
@@ -18,16 +17,14 @@ import useWatchedFieldValue from "./useWatchedFieldValue.jsx";
  * @returns {number|string} The resolved width percentage.
  */
 const useCanvasFieldWidth = (field, boxId) => {
-    const {group} = useSelector(state => state.metaState);
-
-    const fp = (key) => boxId ? metaFieldFormId(group?.boxes ?? [], boxId, field.id, key) : '_noop_';
+    const formId = useMetaFieldFormId(boxId, field.id);
 
     const widthOption = (field.advancedOptions ?? []).find(o => o && o.key === 'width');
     const widthFallback = (widthOption && widthOption.value !== undefined && widthOption.value !== null && widthOption.value !== '')
         ? widthOption.value
         : 100;
 
-    return useWatchedFieldValue(fp('advancedOptions.2.value'), widthFallback);
+    return useWatchedFieldValue(formId('advancedOptions.2.value'), widthFallback);
 };
 
 export default useCanvasFieldWidth;

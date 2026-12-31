@@ -1,3 +1,5 @@
+import {isValidHttpUrl} from "./strings";
+
 /**
  * Checks if a file exists at the given URL.
  *
@@ -14,27 +16,6 @@
  */
 export const fileExists = (url) =>
 {
-    function isValidHttpUrl(string) {
-
-        if(
-            string === null ||
-            string === '' ||
-            string === undefined
-        ){
-            return false;
-        }
-
-        let url;
-
-        try {
-            url = new URL(string);
-        } catch (_) {
-            return false;
-        }
-
-        return url.protocol === "http:" || url.protocol === "https:";
-    }
-
     if(!isValidHttpUrl(url)){
         return false;
     }

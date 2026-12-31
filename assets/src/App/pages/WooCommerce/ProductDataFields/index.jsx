@@ -1,4 +1,4 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {FormProvider, useForm} from "react-hook-form";
 import Button from "../../../components/Button";
 import {styleVariants} from "../../../constants/styles";
@@ -23,14 +23,13 @@ import {
     unsetActiveElement,
 } from "../../../redux/reducers/productDataFieldsStateSlice";
 import {fetchProductDataFields} from "../../../redux/reducers/fetchProductDataFieldsSlice";
-import {useState} from "react";
 import Sidebar from "./Sidebar";
 import Canvas from "./Canvas";
-import DragOverlayWrapper from "./DragOverlayWrapper.jsx";
 import CanvasLayout from "../../../components/CanvasLayout";
-import {arrayMove} from "@dnd-kit/sortable";
+import ListDragOverlay from "../../../components/CanvasLayout/List/ListDragOverlay.jsx";
 import useDndSensors from "../../../hooks/useDndSensors.jsx";
-import {createDndAnnouncements} from "../../../utils/dndAnnouncements.jsx";
+import useListFormSync from "../../../hooks/useListFormSync.jsx";
+import {createListAnnouncements, createListDragEnd} from "../../../utils/canvasList.jsx";
 import {useOutsideClick} from "../../../hooks/useOutsideClick";
 
 const ProductDataFields = () => {
@@ -61,14 +60,11 @@ const ProductDataFields = () => {
     const sensors = useDndSensors({activationConstraint: {distance: 4}});
 
     // live-region announcements
-    const getDragItemLabel = (activeOrOver) => {
-        const data = activeOrOver?.data?.current;
-        if (!data) return useTranslation("Item");
-        if (data.field)  return `${useTranslation("Field")} "${data.field.label || data.field.name}"`;
-        if (data.column) return `${useTranslation("New field")} "${data.column.label}"`;
-        return useTranslation("Item");
-    };
-    const announcements = createDndAnnouncements(getDragItemLabel);
+    const announcements = createListAnnouncements({
+        kind: 'field',
+        label: useTranslation("Field"),
+        newLabel: useTranslation("New field"),
+    });
 
     // form init
     const methods = useForm({
@@ -109,110 +105,20 @@ const ProductDataFields = () => {
         ;
     }, []);
 
-    // ── Sync Redux fields → React Hook Form ───────────────────────────────
-    // When fields change in Redux (add/delete/reorder via DnD), mirror the
-    // structural change into RHF while preserving user-typed values.
-    const isHydrated       = useRef(false);
-    const prevFieldsJson   = useRef(null);
+    useListFormSync({
+        methods,
+        listName: 'fields',
+        elements: fields,
+        merge: (field, formField) => ({...formField}),
+    });
 
-    useEffect(() => {
-        if (!fields) return;
-
-        const json = JSON.stringify(fields);
-
-        // Skip the very first hydration (data loading sets fields initially)
-        if (!isHydrated.current) {
-            isHydrated.current  = true;
-            prevFieldsJson.current = json;
-            return;
-        }
-
-        if (json !== prevFieldsJson.current) {
-            prevFieldsJson.current = json;
-
-            // Get current RHF values to preserve unsaved user edits
-            const currentRHF = methods.getValues('fields') ?? [];
-
-            // Merge: Redux provides structure/order, RHF provides edited values
-            const merged = fields.map(reduxField => {
-                const rhfField = currentRHF.find(f => f?.id === reduxField.id);
-                return rhfField ? {...rhfField} : reduxField;
-            });
-
-            methods.setValue('fields', merged, {shouldDirty: false});
-        }
-    }, [fields]);
-
-    // ── Add field (toolbar button) ────────────────────────────────────────
-    const handleAddField = () => {
-        dispatch(addField({field: createField(TEXT)}));
-    };
-
-    // ── Drag & drop ───────────────────────────────────────────────────────
-    const handleOnDragEnd = (event) => {
-        const {active, over} = event;
-        if (!active || !over) return;
-
-        const isSidebarElement = active.data.current?.fromSidebar;
-        const isCanvasElement  = active.data.current?.fromCanvas;
-
-        // ── A. Sidebar → Canvas: create new field ─────────────────────────
-        if (isSidebarElement) {
-            const type          = active.data.current.column?.type ?? TEXT;
-            const overData      = over.data.current ?? {};
-            const isTopHalf     = overData.isTopHalfElement;
-            const targetField   = overData.field;
-
-            const newField = createField(type);
-
-            if (targetField) {
-                // Insert before or after the field the user dropped on
-                const targetIndex = fields.findIndex(f => f.id === targetField.id);
-                const insertAt    = isTopHalf ? targetIndex : targetIndex + 1;
-                const updated     = [...fields];
-                updated.splice(insertAt < 0 ? updated.length : insertAt, 0, newField);
-                dispatch(setFields({fields: updated}));
-            } else {
-                // Dropped on the empty canvas → append
-                dispatch(addField({field: newField}));
-            }
-            return;
-        }
-
-        // ── B. Canvas → Canvas: reorder fields ───────────────────────────
-        if (isCanvasElement) {
-            const activeField = active.data.current?.field;
-            const overData    = over.data.current ?? {};
-            const targetField = overData.field;
-            const isTopHalf   = overData.isTopHalfElement;
-
-            if (!activeField) return;
-            if (activeField.id === targetField?.id) return;
-
-            const oldIndex = fields.findIndex(f => f.id === activeField.id);
-            if (oldIndex === -1) return;
-
-            if (targetField) {
-                // Precise insertion via top/bottom half zones
-                const targetIndex = fields.findIndex(f => f.id === targetField.id);
-                if (targetIndex === -1) return;
-                const insertAt = isTopHalf ? targetIndex : targetIndex + 1;
-                const without  = fields.filter(f => f.id !== activeField.id);
-                without.splice(insertAt <= oldIndex ? insertAt : insertAt - 1, 0, activeField);
-                dispatch(setFields({fields: without}));
-            } else {
-                // Dropped on the canvas area — use id-based index
-                const newIndex = fields.findIndex(f => f.id === over.id);
-                if (newIndex === -1 || oldIndex === newIndex) return;
-                dispatch(setFields({fields: arrayMove([...fields], oldIndex, newIndex)}));
-            }
-        }
-    };
-
-    // ── Form validity ─────────────────────────────────────────────────────
-    const isFormValid = () => {
-        return !(methods.formState.errors && methods.formState.errors.fields);
-    };
+    const handleOnDragEnd = createListDragEnd({
+        kind: 'field',
+        elements: fields,
+        create: createField,
+        onAdd: field => dispatch(addField({field})),
+        onChange: newFields => dispatch(setFields({fields: newFields})),
+    });
 
     // ── Save ──────────────────────────────────────────────────────────────
     const onSubmit = (data) => {
@@ -263,7 +169,7 @@ const ProductDataFields = () => {
             type="button"
             onClick={(e) => {
                 e.preventDefault();
-                handleAddField();
+                dispatch(addField({field: createField(TEXT)}));
             }}
         >
             {useTranslation("Add field")}
@@ -271,7 +177,7 @@ const ProductDataFields = () => {
         <Button
             key="save"
             testId="save"
-            disabled={!isFormValid()}
+            disabled={!!methods.formState.errors.fields}
             style={styleVariants.PRIMARY}
             size="sm"
             icon="bx:save"
@@ -323,8 +229,8 @@ const ProductDataFields = () => {
                         announcements={announcements}
                         onDragEnd={handleOnDragEnd}
                         sidebar={<Sidebar />}
-                        canvas={<Canvas id={id} />}
-                        dragOverlay={<DragOverlayWrapper />}
+                        canvas={<Canvas />}
+                        dragOverlay={<ListDragOverlay kind="field" />}
                     />
                 </Layout>
             </form>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import PropTypes from 'prop-types';
 import {useFormContext, useWatch} from "react-hook-form";
 import {Icon} from "@iconify/react";
@@ -32,66 +32,54 @@ const BELONGS_TO_FIND_KEY = {
     'USER_ID':                    'USER_ID'
 };
 
-const LOGIC_CYCLE = ['AND', 'OR'];
-
 const BelongsRule = ({belong, index, isLast, remove}) => {
     const find = document.globals.globals.find;
     const {control, register, resetField, setValue, clearErrors, formState: {errors}} = useFormContext();
 
-    const watchedBelongsTo = useWatch({control, name: `belongs.${index}.belongsTo`});
-    const watchedOperator  = useWatch({control, name: `belongs.${index}.operator`});
-    const watchedLogic     = useWatch({control, name: `belongs.${index}.logic`});
-    const watchedFind      = useWatch({control, name: `belongs.${index}.find`});
+    const path = (key) => `belongs.${index}.${key}`;
+
+    const watchedBelongsTo = useWatch({control, name: path("belongsTo")});
+    const watchedOperator  = useWatch({control, name: path("operator")});
+    const watchedLogic     = useWatch({control, name: path("logic")});
+    const watchedFind      = useWatch({control, name: path("find")});
 
     const isValueless   = VALUELESS.includes(watchedBelongsTo);
     const paddingBottom = isLast ? 'pb-0' : 'pb-12';
 
     useEffect(() => {
-        if (isLast) resetField(`belongs.${index}.logic`);
-        else if (!watchedLogic) setValue(`belongs.${index}.logic`, 'AND');
+        if (isLast) resetField(path("logic"));
+        else if (!watchedLogic) setValue(path("logic"), 'AND');
     }, [isLast]);
 
     useEffect(() => {
-        if (!isLast && !watchedLogic) setValue(`belongs.${index}.logic`, 'AND');
-    }, []);
-
-    useEffect(() => {
         if (watchedBelongsTo !== belong.belongsTo) {
-            resetField(`belongs.${index}.find`);
-            setValue(`belongs.${index}.find`, []);
+            resetField(path("find"));
+            setValue(path("find"), []);
         }
     }, [watchedBelongsTo]);
 
     useEffect(() => {
-        if (!watchedOperator && !isValueless) setValue(`belongs.${index}.operator`, '=');
+        if (!watchedOperator && !isValueless) setValue(path("operator"), '=');
     }, [watchedOperator, isValueless]);
 
     useEffect(() => {
         if (isValueless) {
-            register(`belongs.${index}.find`, {required: false});
-            clearErrors(`belongs.${index}.find`);
+            register(path("find"), {required: false});
+            clearErrors(path("find"));
         }
     }, [isValueless]);
 
-    const valueOptions = useCallback(() => {
-        if (!watchedBelongsTo || isValueless) return [];
-        const key = BELONGS_TO_FIND_KEY[watchedBelongsTo];
-        return key ? (find[key] ?? []) : [];
-    }, [watchedBelongsTo, isValueless]);
-
-    const isMulti    = watchedOperator === 'IN' || watchedOperator === 'NOT_IN';
-    const isDisabled = !watchedBelongsTo || isValueless;
+    const isMulti      = watchedOperator === 'IN' || watchedOperator === 'NOT_IN';
+    const isDisabled   = !watchedBelongsTo;
+    const valueOptions = find[BELONGS_TO_FIND_KEY[watchedBelongsTo]] ?? [];
 
     const findDefaultValues = () => {
         if (!watchedFind) return [];
-        if (typeof watchedFind === 'string') return watchedFind.split(',');
-        return watchedFind;
+
+        return typeof watchedFind === 'string' ? watchedFind.split(',') : watchedFind;
     };
 
-    const handleLogicCycle = () => {
-        const next = LOGIC_CYCLE[(LOGIC_CYCLE.indexOf(watchedLogic) + 1) % LOGIC_CYCLE.length];
-        setValue(`belongs.${index}.logic`, next);
-    };
+    const handleLogicCycle = () => setValue(path("logic"), watchedLogic === 'AND' ? 'OR' : 'AND');
 
     const ruleOptions = [
         {value: null, label: useTranslation('Select')},
@@ -138,17 +126,17 @@ const BelongsRule = ({belong, index, isLast, remove}) => {
     return (
         <tr>
             <td className="hidden">
-                <InputHidden register={register} id={`belongs.${index}.id`} value={belong.id} />
+                <InputHidden register={register} id={path("id")} value={belong.id} />
             </td>
             <td className={`pl-0 pt-0 ${paddingBottom} pr-12`}>
                 <Select
                     register={register}
-                    id={`belongs.${index}.belongsTo`}
+                    id={path("belongsTo")}
                     values={ruleOptions}
                     errors={errors}
                     onChangeCapture={() => {
-                        resetField(`belongs.${index}.find`);
-                        setValue(`belongs.${index}.find`, []);
+                        resetField(path("find"));
+                        setValue(path("find"), []);
                     }}
                     validate={{required: useTranslation("This field is mandatory")}}
                 />
@@ -158,27 +146,26 @@ const BelongsRule = ({belong, index, isLast, remove}) => {
                     disabled={isValueless}
                     value={watchedOperator}
                     operators={['=', '!=', 'IN', 'NOT_IN']}
-                    onClick={(next) => setValue(`belongs.${index}.operator`, next)}
+                    onClick={(next) => setValue(path("operator"), next)}
                 />
             </td>
             <td className={`pl-0 pt-0 ${paddingBottom} pr-12`}>
                 {isValueless ? (
                     <Select
                         register={register}
-                        id={`belongs.${index}.find`}
+                        id={path("find")}
                         values={[{value: null, label: '—'}]}
                         errors={errors}
                         disabled={true}
-                        validate={undefined}
                     />
                 ) : isMulti ? (
                     <SelectMulti
                         register={register}
-                        id={`belongs.${index}.find`}
-                        values={isDisabled ? [] : valueOptions()}
+                        id={path("find")}
+                        values={valueOptions}
                         errors={errors}
                         disabled={isDisabled}
-                        validate={isValueless ? undefined : {required: useTranslation("This field is mandatory")}}
+                        validate={{required: useTranslation("This field is mandatory")}}
                         setValue={setValue}
                         clearErrors={clearErrors}
                         defaultValue={findDefaultValues()}
@@ -186,14 +173,14 @@ const BelongsRule = ({belong, index, isLast, remove}) => {
                 ) : (
                     <Select
                         register={register}
-                        id={`belongs.${index}.find`}
+                        id={path("find")}
                         values={isDisabled
                             ? [{value: null, label: useTranslation('Select a location first')}]
-                            : valueOptions()
+                            : valueOptions
                         }
                         errors={errors}
                         disabled={isDisabled}
-                        validate={isValueless ? undefined : {required: useTranslation("This field is mandatory")}}
+                        validate={{required: useTranslation("This field is mandatory")}}
                     />
                 )}
             </td>

@@ -1,15 +1,10 @@
-import React, {useRef} from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import {Icon} from "@iconify/react";
 import {sizes} from "../../constants/forms.jsx";
-import {randomAlphabeticString} from "../../utils/strings";
+import {buttonIconWidth} from "../../utils/ui.jsx";
+import {useTooltipId} from "../../hooks/useTooltipId.jsx";
 import {SharedTooltip} from "../Tooltip";
-
-const iconWidth = (size) => {
-    if (size === 'xs') return 14;
-    if (size === 'sm') return 16;
-    return 18;
-};
 
 /**
  * Accessible icon-only segmented control.
@@ -26,10 +21,7 @@ const iconWidth = (size) => {
  */
 const IconRadioGroup = ({name, ariaLabel, value, onChange, options, size = 'default', disabled = false, testId}) => {
 
-    const tooltipId = useRef(null);
-    if (tooltipId.current === null) {
-        tooltipId.current = "tooltip_" + randomAlphabeticString();
-    }
+    const tooltipId = useTooltipId();
 
     return (
         <React.Fragment>
@@ -43,7 +35,7 @@ const IconRadioGroup = ({name, ariaLabel, value, onChange, options, size = 'defa
                     <label
                         key={option.value}
                         data-testid={testId ? `${testId}-${option.value}` : undefined}
-                        data-tooltip-id={tooltipId.current}
+                        data-tooltip-id={tooltipId}
                         data-tooltip-content={option.label}
                         data-tooltip-place="top"
                         className={`acpt-btn-switch ${value === option.value ? 'active' : ''} ${disabled ? 'disabled' : ''}`}
@@ -57,11 +49,11 @@ const IconRadioGroup = ({name, ariaLabel, value, onChange, options, size = 'defa
                             onChange={() => onChange(option.value)}
                             aria-label={option.label}
                         />
-                        <Icon icon={option.icon} width={iconWidth(size)} />
+                        <Icon icon={option.icon} width={buttonIconWidth(size)} />
                     </label>
                 ))}
             </div>
-            <SharedTooltip id={tooltipId.current} />
+            <SharedTooltip id={tooltipId} />
         </React.Fragment>
     );
 };

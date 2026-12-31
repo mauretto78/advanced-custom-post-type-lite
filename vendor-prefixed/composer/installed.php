@@ -4,7 +4,7 @@
     'name' => 'mauretto78/advanced-custom-post-type-lite',
     'pretty_version' => 'dev-master',
     'version' => 'dev-master',
-    'reference' => 'b59302c836a2e2bac1709e4005998e18df33637b',
+    'reference' => 'a7d1738ed62684547bdac86191889824e0071abd',
     'type' => 'wordpress-plugin',
     'install_path' => __DIR__ . '/../',
     'aliases' => 

@@ -8,6 +8,8 @@ const Textarea = ({size= 'default', placeholder, id, defaultValue, description, 
     const error = get(errors, id);
     const [currentValue, setCurrentValue] = useState(defaultValue);
 
+    const currentLength = currentValue?.length ?? 0;
+
     /**
      *
      * @return {string}
@@ -18,14 +20,10 @@ const Textarea = ({size= 'default', placeholder, id, defaultValue, description, 
             return '';
         }
 
-        const currentValueLength = currentValue?.length ?? 0;
-        const diff = characterLimit - currentValueLength;
+        const remaining = characterLimit - currentLength;
 
-        if(diff <= 3){
-            return "color-danger";
-        } else if(diff <= 10){
-            return "color-warning";
-        }
+        if(remaining <= 3) return "color-danger";
+        if(remaining <= 10) return "color-warning";
 
         return '';
     };
@@ -34,7 +32,7 @@ const Textarea = ({size= 'default', placeholder, id, defaultValue, description, 
         <React.Fragment>
             <div className="acpt-textarea">
                 <textarea
-                    rows={rows ? rows : 8}
+                    rows={rows || 8}
                     id={id}
                     data-testid={`textarea-${id}`}
                     name={id}
@@ -43,21 +41,11 @@ const Textarea = ({size= 'default', placeholder, id, defaultValue, description, 
                     placeholder={placeholder}
                     onChangeCapture={(e) => {
                         // Update the character limit message when the value changes
-                        const allowed = () => {
-                            if(characterLimit){
-                                return e.target.value.length <= characterLimit;
-                            }
-
-                            return true;
-                        };
-
-                        if(allowed()){
+                        if(!characterLimit || e.target.value.length <= characterLimit){
                             setCurrentValue(e.target.value);
                         }
 
-                        if(onChangeCapture){
-                            onChangeCapture(e);
-                        }
+                        onChangeCapture?.(e);
                     }}
                     readOnly={readOnly}
                     maxLength={characterLimit}
@@ -68,7 +56,7 @@ const Textarea = ({size= 'default', placeholder, id, defaultValue, description, 
                 {characterLimit && (
                     <div className="acpt-character-limit mt-4">
                         <span className={getCharacterCounterClass()}>
-                            {currentValue?.length ?? 0}
+                            {currentLength}
                         </span>
                         <span>/</span>
                         <span>{characterLimit}</span>

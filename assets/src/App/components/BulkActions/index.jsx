@@ -23,54 +23,20 @@ const BulkActions = ({belongsTo, actions = ["delete", "duplicate", "hide"]}) => 
         name: "elements"
     });
 
-    /**
-     *
-     * @return {boolean}
-     */
-    const showBulkActions = () => {
-
-        if(!watchedElements){
-            return false;
-        }
-
-        for (const [key, value] of Object.entries(watchedElements)) {
-            if(value === true){
-                return true;
-            }
-        }
-
-        return false;
-    };
-
-    /**
-     *
-     * @return {number}
-     */
-    const count = () => {
-
-        let count = 0;
-
-        for (const [key, value] of Object.entries(watchedElements)) {
-            if(value === true){
-                count++;
-            }
-        }
-
-        return count;
-    };
+    const selectedCount = Object.values(watchedElements || {}).filter(value => value === true).length;
 
     return (
         <div ref={parent}>
-            {hiddenElms && hiddenElms.length > 0 && (
+            {hiddenElms?.length > 0 && (
                 <RestoreElementsModal belongsTo={belongsTo} />
             )}
-            {showBulkActions() && (
+            {selectedCount > 0 && (
                 <div
                     className="flex-between s-8 mb-24"
                     data-testid="bulk-actions"
                 >
                     <span>
-                        {count()} {useTranslation("Selected items")}
+                        {selectedCount} {useTranslation("Selected items")}
                     </span>
                     <div className="i-flex-center s-8">
                         <select

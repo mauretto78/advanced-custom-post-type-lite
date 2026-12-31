@@ -9,6 +9,23 @@ import {metaTypes} from "../../constants/metaTypes";
 import {isArray} from "../../utils/objects.jsx";
 import {belongShape} from "../../constants/propShapes.jsx";
 import {isRTLOrientation} from "../../utils/misc";
+import {OPERATOR_CLASSES} from "../Forms/OperatorPill.jsx";
+
+const BELONGS_TO_LABELS = {
+    [metaTypes.CUSTOM_POST_TYPE]: "Custom post type",
+    [metaTypes.TAXONOMY]:         "Taxonomy",
+    [metaTypes.USER]:             "All users",
+    [metaTypes.COMMENT]:          "All comments",
+    [metaTypes.MEDIA]:            "Attachment",
+    PARENT_POST_ID:               "Post parent",
+    POST_ID:                      "Post",
+    POST_TEMPLATE:                "Post template",
+    POST_FORMAT:                  "Post format",
+    POST_TAX:                     "Post taxonomy",
+    POST_CAT:                     "Post category",
+    TERM_ID:                      "Term",
+    USER_ID:                      "User"
+};
 
 const BelongsModal = ({belongs}) => {
 
@@ -22,57 +39,9 @@ const BelongsModal = ({belongs}) => {
      */
     const belongsTo = (belong) => {
 
-        const b = belong.belongsTo ?? belong.rule ?? null;
+        const b = belong.belongsTo ?? belong.rule;
 
-        if(!b){
-            return '';
-        }
-
-        let string = '';
-
-        switch (b) {
-        case metaTypes.CUSTOM_POST_TYPE:
-            string = "Custom post type";
-            break;
-        case metaTypes.TAXONOMY:
-            string = "Taxonomy";
-            break;
-        case metaTypes.USER:
-            string = "All users";
-            break;
-        case metaTypes.COMMENT:
-            string = "All comments";
-            break;
-        case metaTypes.MEDIA:
-            string = "Attachment";
-            break;
-        case "PARENT_POST_ID":
-            string = "Post parent";
-            break;
-        case "POST_ID":
-            string = "Post";
-            break;
-        case "POST_TEMPLATE":
-            string = "Post template";
-            break;
-        case "POST_FORMAT":
-            string = "Post format";
-            break;
-        case "POST_TAX":
-            string = "Post taxonomy";
-            break;
-        case "POST_CAT":
-            string = "Post category";
-            break;
-        case "TERM_ID":
-            string = "Term";
-            break;
-        case "USER_ID":
-            string = "User";
-            break;
-        }
-
-        return useTranslation(string);
+        return b ? useTranslation(BELONGS_TO_LABELS[b] ?? '') : '';
     };
 
     /**
@@ -86,31 +55,8 @@ const BelongsModal = ({belongs}) => {
             return '';
         }
 
-        const OPERATOR_CLASSES = {
-            '=':           'acpt-pill-op-eq',
-            '!=':          'acpt-pill-op-neq',
-            '>':           'acpt-pill-op-gt',
-            '<':           'acpt-pill-op-lt',
-            '>=':          'acpt-pill-op-gte',
-            '<=':          'acpt-pill-op-lte',
-            'IN':          'acpt-pill-op-in',
-            'NOT_IN':      'acpt-pill-op-not-in',
-            'LIKE':        'acpt-pill-op-like',
-            'NOT_LIKE':    'acpt-pill-op-not-like',
-            'BLANK':       'acpt-pill-op-blank',
-            'NOT_BLANK':   'acpt-pill-op-not-blank',
-            'NULL':        'acpt-pill-op-null',
-            'NOT_NULL':    'acpt-pill-op-null',
-            'CHECKED':     'acpt-pill-op-checked',
-            'NOT_CHECKED': 'acpt-pill-op-not-checked',
-            'MAX':         'acpt-pill-op-gt',
-            'MIN':         'acpt-pill-op-lt',
-            'REGEX':       'acpt-pill-op-like',
-        };
-        const variantClass  = OPERATOR_CLASSES[belong.operator]  ?? '';
-
         return (
-            <span className={`acpt-pill acpt-pill-operator ${variantClass}`}>
+            <span className={`acpt-pill acpt-pill-operator ${OPERATOR_CLASSES[belong.operator] ?? ''}`}>
                 {belong.operator}
             </span>
         );
@@ -123,29 +69,25 @@ const BelongsModal = ({belongs}) => {
      */
     const find = (belong) => {
 
-        const f = belong.find ?? belong.value ?? null;
+        const f = belong.find ?? belong.value;
 
-        if(!f || f === ''){
+        if(!f || f.length === 0){
             return '';
         }
 
         const finds = isArray(f) ? f : f.split(",");
 
-        if(finds.length > 0){
-            return (
-                <div className="i-flex-center flex-wrap s-4">
-                    {finds.map((find) => (
-                        <BelongBadge
-                            key={find}
-                            belongsTo={belong.belongsTo ?? belong.rule}
-                            find={find}
-                        />
-                    ))}
-                </div>
-            );
-        }
-
-        return '';
+        return (
+            <div className="i-flex-center flex-wrap s-4">
+                {finds.map((find) => (
+                    <BelongBadge
+                        key={find}
+                        belongsTo={belong.belongsTo ?? belong.rule}
+                        find={find}
+                    />
+                ))}
+            </div>
+        );
     };
 
     return (

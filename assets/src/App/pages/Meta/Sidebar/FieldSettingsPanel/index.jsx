@@ -1,6 +1,4 @@
 import {useDispatch, useSelector} from "react-redux";
-import {Icon} from "@iconify/react";
-import {grayColor} from "../../../../utils/colors.jsx";
 import useTranslation from "../../../../hooks/useTranslation.jsx";
 import {unsetActiveElement} from "../../../../redux/reducers/metaStateSlice.jsx";
 import DeleteMetaFieldModal from "../../Modal/DeleteMetaFieldModal.jsx";
@@ -9,7 +7,8 @@ import Button from "../../../../components/Button/index.jsx";
 import {styleVariants} from "../../../../constants/styles.jsx";
 import BasicTab from "./Tabs/BasicTab/index.jsx";
 import {lockedSettingsTabs} from "../../../../lite/LockedSettingsTabs.jsx";
-import {metaFieldFormId} from "../../../../utils/fields.jsx";
+import DeselectIcon from "../Commons/DeselectIcon.jsx";
+import useMetaFieldFormId from "../../../../hooks/useMetaFieldFormId.jsx";
 import {useFormContext, useWatch} from "react-hook-form";
 import MetaFieldSwitches from "./Commons/MetaFieldSwitches.jsx";
 import MetaFieldSnippet from "../../../../components/MetaFieldSnippet/index.jsx";
@@ -38,7 +37,7 @@ const FieldSettingsPanel = () => {
     // early returns below them.
     const boxId   = activeElement?.boxId;
     const fieldId = activeElement?.id;
-    const {boxIndex, fieldIndex, parentFieldId, parentFieldIndex, parentBlockId} = activeElement ?? {};
+    const {boxIndex, fieldIndex, parentFieldId, parentBlockId} = activeElement ?? {};
 
     const box = group.boxes?.find(b => b.id === boxId);
 
@@ -58,7 +57,7 @@ const FieldSettingsPanel = () => {
 
     const field = findField(box?.fields);
 
-    const formId = (value) => metaFieldFormId(group.boxes, boxId, fieldId, value);
+    const formId = useMetaFieldFormId(boxId, fieldId);
 
     const watchedLabel = useWatch({control, name: formId("label")});
     const watchedName  = useWatch({control, name: formId("name")});
@@ -67,34 +66,21 @@ const FieldSettingsPanel = () => {
     // user edits the Location tab (those edits only reach react-hook-form).
     const watchedBelongs = useWatch({control, name: "belongs"});
 
-    if (!activeElement) return null;
-    if (!field) return null;
+    if (!activeElement || !field) return null;
 
     const snippetContexts = resolveSnippetContexts(watchedBelongs ?? group.belongs ?? []);
 
-    const flatFields = box?.fields ?? [];
-    const parentFieldObj = parentFieldId ? flatFields.find(f => f.id === parentFieldId) : null;
-    const parentField = parentFieldObj?.name;
-    const parentBlockIndex = (parentBlockId && parentFieldObj)
-        ? (parentFieldObj.blocks ?? []).findIndex(b => b.id === parentBlockId)
-        : -1;
-    const blockName = parentBlockIndex > -1 ? parentFieldObj.blocks[parentBlockIndex].name : undefined;
-    const blockIndex = parentBlockIndex > -1 ? parentBlockIndex : undefined;
+    const parentField = parentFieldId ? box.fields.find(f => f.id === parentFieldId) : null;
+    const parentBlockIndex = parentBlockId ? (parentField?.blocks ?? []).findIndex(b => b.id === parentBlockId) : -1;
+    const hasParentBlock = parentBlockIndex > -1;
 
     const tabs = [{
         title: useTranslation("Basic options"),
-        content: (
-            <div className="canvas-settings with-scrollbar">
-                <BasicTab
-                    formId={formId}
-                    boxIndex={boxIndex}
-                    fieldIndex={fieldIndex}
-                    boxId={boxId}
-                    field={field}
-                />
-            </div>
-        )
-    }];
+        content: <BasicTab formId={formId} boxIndex={boxIndex} fieldIndex={fieldIndex} boxId={boxId} field={field} />
+    }].map(({title, content}) => ({
+        title,
+        content: <div className="canvas-settings with-scrollbar">{content}</div>
+    }));
 
     return (
         <div className="h-100 b-right-1 flex-column">
@@ -107,22 +93,9 @@ const FieldSettingsPanel = () => {
                         <MetaFieldSwitches boxId={boxId} field={field} />
                     </h3>
                 </div>
-                <Icon
-                    className="cursor-pointer canvas-header-row__actions"
-                    role="button"
-                    tabIndex={0}
-                    aria-hidden={false}
-                    aria-label={useTranslation("Deselect")}
-                    onClick={e => { e.preventDefault(); dispatch(unsetActiveElement()); }}
-                    onKeyDown={e => {
-                        if(e.key === 'Enter' || e.key === ' '){
-                            e.preventDefault();
-                            dispatch(unsetActiveElement());
-                        }
-                    }}
-                    icon="bx:x"
-                    width={18}
-                    color={grayColor()}
+                <DeselectIcon
+                    className="canvas-header-row__actions"
+                    onDeselect={() => dispatch(unsetActiveElement())}
                 />
             </div>
             <div className="text-monospace px-24 py-12 b-bottom-1">
@@ -130,9 +103,9 @@ const FieldSettingsPanel = () => {
                     box={watchedBoxName || box?.name}
                     field={watchedName || field.name}
                     contexts={snippetContexts}
-                    parentField={parentField}
-                    blockName={blockName}
-                    blockIndex={blockIndex}
+                    parentField={parentField?.name}
+                    blockName={hasParentBlock ? parentField.blocks[parentBlockIndex].name : undefined}
+                    blockIndex={hasParentBlock ? parentBlockIndex : undefined}
                 />
             </div>
             <div className="with-scrollbar" style={{flex: 1, overflowY: "auto", marginBottom: "95px"}}>

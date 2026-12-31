@@ -1,4 +1,4 @@
-import React, {useRef, useState, useEffect} from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import Logo from "./Logo";
 import VersionBadge from "../../components/VersionBadge";

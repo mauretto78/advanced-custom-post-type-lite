@@ -4,15 +4,12 @@ import DeleteModal from "../../../components/Modal/DeleteModal";
 import Button from "../../../components/Button";
 import {styleVariants} from "../../../constants/styles";
 import {useDispatch} from "react-redux";
-import {deleteAllBoxes, deselectAllElements} from "../../../redux/reducers/metaStateSlice";
+import {deleteAllBoxes} from "../../../redux/reducers/metaStateSlice";
 import {useFormContext} from "react-hook-form";
 
 const DeleteAllMetaBoxesModal = () => {
 
-    // manage global state
     const dispatch = useDispatch();
-
-    // manage form state
     const { unregister } = useFormContext();
 
     return (
@@ -20,7 +17,6 @@ const DeleteAllMetaBoxesModal = () => {
             title={useTranslation('Confirm deleting all')}
             onConfirm={() => {
                 dispatch(deleteAllBoxes());
-                dispatch(deselectAllElements());
                 unregister("boxes");
             }}
             onCancel={() => {}}

@@ -16,27 +16,19 @@ export const useTabsKeyboardNav = (activeIndex, setActiveIndex, count) => {
             return;
         }
 
-        const arrowKeys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+        const targets = {
+            ArrowRight: (index + 1) % count,
+            ArrowLeft: (index - 1 + count) % count,
+            Home: 0,
+            End: count - 1,
+        };
 
-        if(!arrowKeys.includes(e.key)){
+        if(targets[e.key] === undefined){
             return;
         }
 
         e.preventDefault();
-
-        let nextIndex = index;
-
-        if(e.key === 'ArrowRight'){
-            nextIndex = (index + 1) % count;
-        } else if(e.key === 'ArrowLeft'){
-            nextIndex = (index - 1 + count) % count;
-        } else if(e.key === 'Home'){
-            nextIndex = 0;
-        } else if(e.key === 'End'){
-            nextIndex = count - 1;
-        }
-
-        moveFocus(nextIndex);
+        moveFocus(targets[e.key]);
     };
 
     const getTabProps = (index) => ({

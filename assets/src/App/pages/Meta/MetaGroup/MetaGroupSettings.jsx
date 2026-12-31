@@ -5,7 +5,6 @@ import useTranslation from "../../../hooks/useTranslation";
 import {useSelector} from "react-redux";
 import {useFormContext} from "react-hook-form";
 import Label from "../../../components/Forms/Label";
-import {isEmpty} from "../../../utils/objects";
 import {primaryColor} from "../../../utils/colors";
 import BelongsRules from "./BelongsRules.jsx";
 import Select from "../../../components/Forms/Select";
@@ -16,7 +15,66 @@ import DisplayPicker from "../../../components/Forms/DisplayPicker.jsx";
 import CardRow from "../../../components/Card/CardRow.jsx";
 import Card from "../../../components/Card";
 
-const MetaGroupSettings = ({groupId}) => {
+/**
+ * A setting of the group that the meta boxes have too: a change is copied to every box,
+ * unless the user turns it off.
+ */
+const BoxesSettingRow = ({id, label, values, defaultValue, applyToBoxes, setApplyToBoxes}) => {
+
+    const {group} = useSelector(state => state.metaState);
+    const {register, formState: {errors}, setValue} = useFormContext();
+    const toggleLabel = useTranslation(applyToBoxes ? "Apply to meta boxes" : "Don't apply to meta boxes");
+
+    const handleChange = (e) => {
+        if(applyToBoxes){
+            group.boxes.forEach((box, index) => {
+                setValue(`boxes.${index}.settings[0].${id}`, e.target.value);
+            });
+        }
+    };
+
+    return (
+        <CardRow
+            label={
+                <span className="flex-column">
+                    <Label id={id} label={label} />
+                    <button
+                        type="button"
+                        className="btn-reset font-size-xs text-normal"
+                        aria-label={toggleLabel}
+                        onClick={e => {
+                            e.preventDefault();
+                            setApplyToBoxes(!applyToBoxes);
+                        }}
+                    >
+                        {toggleLabel}
+                    </button>
+                </span>
+            }
+            value={
+                <Select
+                    id={id}
+                    register={register}
+                    errors={errors}
+                    values={values}
+                    defaultValue={defaultValue}
+                    onChangeCapture={handleChange}
+                />
+            }
+        />
+    );
+};
+
+BoxesSettingRow.propTypes = {
+    id: PropTypes.string.isRequired,
+    label: PropTypes.string.isRequired,
+    values: PropTypes.array.isRequired,
+    defaultValue: PropTypes.string.isRequired,
+    applyToBoxes: PropTypes.bool.isRequired,
+    setApplyToBoxes: PropTypes.func.isRequired,
+};
+
+const MetaGroupSettings = () => {
 
     // manage global state
     const {group} = useSelector(state => state.metaState);
@@ -30,24 +88,11 @@ const MetaGroupSettings = ({groupId}) => {
     // manage local state
     const {id} = useParams();
     const [settingsVisible, setSettingsVisible] = useState(typeof id !== 'string');
-    const [context, setContext] = useState(true);
-    const [priority, setPriority] = useState(true);
+    // here and not in the row: the choice survives closing the settings
+    const [applyContext, setApplyContext] = useState(true);
+    const [applyPriority, setApplyPriority] = useState(true);
 
-    const handleContextChange = (value) => {
-        if(context){
-            group.boxes.map((box, index) => {
-                setValue(`boxes.${index}.settings[0].context`, value);
-            });
-        }
-    };
-
-    const handlePriorityChange = (value) => {
-        if(priority){
-            group.boxes.map((box, index) => {
-                setValue(`boxes.${index}.settings[0].priority`, value);
-            });
-        }
-    };
+    const {display, context, priority} = group;
 
     return (
         <div ref={parent}>
@@ -60,7 +105,7 @@ const MetaGroupSettings = ({groupId}) => {
                     e.preventDefault();
                     setSettingsVisible(!settingsVisible);
                 }}>
-                    {useTranslation(`${settingsVisible ? 'Close' : 'Edit'}`)}
+                    {useTranslation(settingsVisible ? 'Close' : 'Edit')}
                 </button>
             </div>
             {settingsVisible && (
@@ -74,69 +119,25 @@ const MetaGroupSettings = ({groupId}) => {
                                     register={register}
                                     errors={errors}
                                     setValue={setValue}
-                                    defaultValue={!isEmpty(group) && group.display ? group.display : fieldGroupsDisplay.STANDARD}
+                                    defaultValue={display || fieldGroupsDisplay.STANDARD}
                                 />
                             }
                         />
-                        <CardRow
-                            label={
-                                <span className="flex-column">
-                                    <Label id="context" label={useTranslation("Context")} />
-                                    <button
-                                        type="button"
-                                        className="btn-reset font-size-xs text-normal"
-                                        aria-label={useTranslation(context ? "Apply to meta boxes" : "Don't apply to meta boxes")}
-                                        onClick={e => {
-                                            e.preventDefault();
-                                            setContext(!context);
-                                        }}
-                                    >
-                                        {useTranslation(context ? "Apply to meta boxes" : "Don't apply to meta boxes")}
-                                    </button>
-                                </span>
-                            }
-                            value={
-                                <Select
-                                    id="context"
-                                    register={register}
-                                    errors={errors}
-                                    values={contextOptions}
-                                    defaultValue={!isEmpty(group) && group.context ? group.context : 'advanced'}
-                                    onChangeCapture={e => {
-                                        handleContextChange(e.target.value);
-                                    }}
-                                />
-                            }
+                        <BoxesSettingRow
+                            id="context"
+                            label={useTranslation("Context")}
+                            values={contextOptions}
+                            defaultValue={context || 'advanced'}
+                            applyToBoxes={applyContext}
+                            setApplyToBoxes={setApplyContext}
                         />
-                        <CardRow
-                            label={
-                                <span className="flex-column">
-                                    <Label id="priority" label={useTranslation("Priority")} />
-                                    <button
-                                        type="button"
-                                        className="btn-reset font-size-xs text-normal"
-                                        aria-label={useTranslation(priority ? "Apply to meta boxes" : "Don't apply to meta boxes")}
-                                        onClick={e => {
-                                            e.preventDefault();
-                                            setPriority(!priority);
-                                        }}
-                                    >
-                                        {useTranslation(priority ? "Apply to meta boxes" : "Don't apply to meta boxes")}
-                                    </button>
-                                </span>
-                            }
-                            value={
-                                <Select
-                                    id="priority"
-                                    register={register}
-                                    errors={errors}
-                                    values={priorityOptions}
-                                    defaultValue={!isEmpty(group) && group.priority ? group.priority : 'default'}
-                                    onChangeCapture={e => {
-                                        handlePriorityChange(e.target.value);
-                                    }}
-                                />
-                            }
+                        <BoxesSettingRow
+                            id="priority"
+                            label={useTranslation("Priority")}
+                            values={priorityOptions}
+                            defaultValue={priority || 'default'}
+                            applyToBoxes={applyPriority}
+                            setApplyToBoxes={setApplyPriority}
                         />
                         <CardRow
                             label={useTranslation("Location")}
@@ -147,10 +148,6 @@ const MetaGroupSettings = ({groupId}) => {
             )}
         </div>
     );
-};
-
-MetaGroupSettings.propTypes = {
-    groupId: PropTypes.string.isRequired
 };
 
 export default MetaGroupSettings;

@@ -29,13 +29,23 @@ const IconPicker = ({callback, id, size = 'default', validate, register, descrip
     }, [defaultValue]);
 
     /**
-     *
-     * @param iconPickerChoice
+     * A button opening the modal on the given icon type
      */
-    const openTheModal = (iconPickerChoice) => {
-        setIconPicker(iconPickerChoice);
-        setModalVisible(!modalVisible);
-    };
+    const renderButton = (iconType, label, style, testId) => (
+        <Button
+            onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIconPicker(iconType);
+                setModalVisible(!modalVisible);
+            }}
+            style={style}
+            size={size === "default" ? "sm" : size}
+            testId={testId}
+        >
+            {label}
+        </Button>
+    );
 
     return (
         <React.Fragment>
@@ -87,51 +97,14 @@ const IconPicker = ({callback, id, size = 'default', validate, register, descrip
                     name={id}
                     type="text"
                     data-testid="input-icon"
-                    value={icon ? icon : ''}
-                    className={`hidden`}
+                    value={icon || ''}
+                    className="hidden"
                     {...register(id, validate)}
                 />
                 <div className="i-flex-center s-8">
-                    <Button
-                        onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            openTheModal("dashicon");
-                        }}
-                        style={styleVariants.SECONDARY}
-                        size={size === "default" ? "sm" : size}
-                        testId={`${id}_dashicon`}
-                    >
-                        {useTranslation("Choose icon")}
-                    </Button>
-                    {svg && (
-                        <Button
-                            onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                openTheModal("svg");
-                            }}
-                            style={styleVariants.BORDERED}
-                            size={size === "default" ? "sm" : size}
-                            testId={`${id}_image`}
-                        >
-                            {useTranslation("Custom SVG")}
-                        </Button>
-                    )}
-                    {upload && (
-                        <Button
-                            onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                openTheModal("image");
-                            }}
-                            style={styleVariants.BORDERED}
-                            size={size === "default" ? "sm" : size}
-                            testId={`${id}_image`}
-                        >
-                            {useTranslation("Upload an icon image")}
-                        </Button>
-                    )}
+                    {renderButton("dashicon", useTranslation("Choose icon"), styleVariants.SECONDARY, `${id}_dashicon`)}
+                    {svg && renderButton("svg", useTranslation("Custom SVG"), styleVariants.BORDERED, `${id}_image`)}
+                    {upload && renderButton("image", useTranslation("Upload an icon image"), styleVariants.BORDERED, `${id}_image`)}
                 </div>
             </div>
             {description && (

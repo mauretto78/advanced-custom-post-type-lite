@@ -5,7 +5,7 @@ Tags: custom post type, custom post types, taxonomy, custom fields, meta box
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 2.1.6
+Stable tag: 2.1.7
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -259,6 +259,19 @@ Based on ACPT v2.1.12.
 * Narrow fields and long field names fit in the field group editor
 * Two new public PHP functions, `get_acpt_meta_group_structure()` and `add_acpt_meta_fields()`, let other plugins read a field group's structure and add fields to it
 * Back-end improvements and fixes from ACPT v2.1.12
+
+= 2.1.7 =
+
+Based on ACPT v2.1.15.
+
+* Registering a new post type or taxonomy always starts from an empty form, and typing its label no longer clears the other fields
+* When a save, a delete or a sync fails, the error message now explains why
+* The taxonomy list no longer keeps the old rows after every change with the cache on
+* The fields of a WooCommerce product variation are shown once, so what you type is always saved
+* With Polylang, a new translation keeps the field values copied from the original post
+* Field groups can be saved again on sites that were moved or converted and showed the "Illegal mix of collations" error: the update repairs the ACPT Lite tables
+* No more "inlineEditPost is not defined" error on plugin pages under a post type menu
+* Back-end improvements and fixes from ACPT v2.1.15
 
 = 2.1.6 =
 

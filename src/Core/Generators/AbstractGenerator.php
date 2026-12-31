@@ -472,6 +472,36 @@ abstract class AbstractGenerator
     }
 
     /**
+     * The id of a new post's draft, if it already has values for these boxes, or null.
+     *
+     * The fields of post-new.php are built on admin_init, before WordPress creates the draft.
+     * Polylang then copies the values of the original post to the draft of its translation: the
+     * boxes showed them empty, and saving the post deleted them (#1490).
+     *
+     * @param int|null $postId null on post-new.php
+     * @param mixed $post the post passed to the meta box
+     * @param MetaBoxModel[] $boxes
+     *
+     * @return int|null
+     */
+    protected static function prefilledDraftId(?int $postId, $post, array $boxes): ?int
+    {
+        if ($postId !== null || !$post instanceof \WP_Post) {
+            return null;
+        }
+
+        foreach ($boxes as $box) {
+            foreach ($box->getFields() as $field) {
+                if (metadata_exists('post', $post->ID, $field->getDbName())) {
+                    return $post->ID;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The hidden input with the id of the CCT record linked to the object, or ''
      * when the group is not a CCT copy or there is no record yet.
      * Without it the save creates a new record on every update (#1416).

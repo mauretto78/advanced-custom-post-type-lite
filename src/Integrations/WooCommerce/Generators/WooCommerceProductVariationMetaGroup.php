@@ -2,10 +2,9 @@
 
 namespace ACPT_Lite\Integrations\WooCommerce\Generators;
 
-use ACPT_Lite\Core\Generators\AbstractGenerator;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 
-class WooCommerceProductVariationMetaGroup extends AbstractGenerator
+class WooCommerceProductVariationMetaGroup
 {
     /**
      * @var MetaGroupModel
@@ -48,20 +47,10 @@ class WooCommerceProductVariationMetaGroup extends AbstractGenerator
             return null;
         }
 
-        return $this->standardView();
-    }
-
-    /**
-     * @return string
-     * @throws \Exception
-     */
-    private function standardView(): string
-    {
         $render = "<div class='acpt-admin-meta-wc-variation-group'>";
 
         foreach ($this->groupModel->getBoxes() as $metaBoxModel) {
-            $generator = new WooCommerceProductVariationMetaBox($metaBoxModel, $this->loop, $this->variationData, $this->variation);
-            $render .= $generator->render();
+            $render .= (new WooCommerceProductVariationMetaBox($metaBoxModel, $this->loop, $this->variationData, $this->variation))->render();
         }
 
         $render .= "</div>";

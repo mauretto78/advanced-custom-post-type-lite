@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import {onActivationKey} from "../../utils/keyboard.jsx";
 
 /**
  * Clickable pill that cycles between AND and OR.
@@ -24,12 +25,7 @@ const LogicPill = ({value = null, onClick, disabled = false}) => {
             role="button"
             tabIndex={0}
             onClick={onClick}
-            onKeyDown={(e) => {
-                if(e.key === 'Enter' || e.key === ' '){
-                    e.preventDefault();
-                    onClick(e);
-                }
-            }}
+            onKeyDown={onActivationKey(onClick)}
         >
             {value || '—'}
         </span>

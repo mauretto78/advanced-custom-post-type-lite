@@ -21,7 +21,6 @@ import saveTaxonomy from "./reducers/saveTaxonomySlice";
 import saveSettings from "./reducers/saveSettingsSlice";
 import saveWooCommerceProductData from "./reducers/saveWooCommerceProductDataSlice";
 import saveWooCommerceProductDataFields from "./reducers/saveWooCommerceProductDataFieldsSlice";
-import syncCustomPostTypes from "./reducers/syncCustomPostTypesSlice";
 
 const rootReducer = combineReducers({
     assocPostTypeToTaxonomy: assocPostTypeToTaxonomy,
@@ -43,8 +42,7 @@ const rootReducer = combineReducers({
     saveTaxonomy: saveTaxonomy,
     saveSettings: saveSettings,
     saveWooCommerceProductData: saveWooCommerceProductData,
-    saveWooCommerceProductDataFields: saveWooCommerceProductDataFields,
-    syncCustomPostTypes: syncCustomPostTypes
+    saveWooCommerceProductDataFields: saveWooCommerceProductDataFields
 });
 
 export default configureStore({

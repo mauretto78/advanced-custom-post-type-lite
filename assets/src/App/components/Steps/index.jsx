@@ -3,29 +3,9 @@ import PropTypes from 'prop-types';
 
 const Steps = ({steps, activeStep = 0}) => {
 
+    const step = steps[Math.max(0, Math.min(activeStep, steps.length - 1))];
 
-    const realActiveStep = () => {
-
-        if(activeStep < 0){
-            return 0;
-        }
-
-        if(activeStep > steps.length - 1){
-            return steps.length - 1;
-        }
-
-        return activeStep;
-    };
-
-    if(!steps[realActiveStep()]){
-        return null;
-    }
-
-    return (
-        <div>
-            {steps[realActiveStep()]}
-        </div>
-    );
+    return step ? <div>{step}</div> : null;
 };
 
 Steps.propTypes = {

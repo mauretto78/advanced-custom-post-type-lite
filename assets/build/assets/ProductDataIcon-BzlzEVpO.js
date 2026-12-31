@@ -1,0 +1,1 @@
+import{l as t,P as o}from"./fields-B00p-abe.js";import"./vendor-Cf5faVKY.js";import{w as p}from"./index-BUmg3uDD.js";const r=({icon:s,color:e})=>t.jsx("span",{className:`wcicon-${typeof s=="object"?s.icon:p[s]}`,style:{color:e,fontSize:"18px"}});r.propTypes={icon:o.oneOfType([o.string,o.object]),color:o.string.isRequired};export{r as P};

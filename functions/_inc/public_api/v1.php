@@ -27,7 +27,8 @@ if (!function_exists('save_acpt_meta_group_definition')) {
      * Creates one meta group with its boxes and fields, under exactly the names sent.
      *
      * @param array<string, mixed> $definition
-     * @return array{group_id: string, boxes: array<string, array{box_id: string, fields: array<string, string>}>}|WP_Error
+     * @return array{group_id: string, boxes: array<string, array{box_id: string, fields: array<string, string>}>, nested: array<string, string>}|WP_Error
+     *         nested: the path of each child field (`box/repeater/child`) => its id
      */
     function save_acpt_meta_group_definition(array $definition)
     {
@@ -79,11 +80,12 @@ if (!function_exists('save_acpt_meta_group_definition')) {
 
             $resultBoxes = [];
             $fieldIds = [];
+            $nestedIds = [];
             $pendingConditions = [];
 
             foreach (array_values($definition['boxes']) as $boxIndex => $box) {
                 $boxId = PublicApiV1Helper::insertBox($groupId, $box, $boxIndex);
-                $resultFields = PublicApiV1Helper::insertFields($boxId, $box['fields'], 0, $pendingConditions);
+                $resultFields = PublicApiV1Helper::insertFields($boxId, $box['fields'], 0, $pendingConditions, $nestedIds, $box['name']);
                 $fieldIds = array_merge($fieldIds, $resultFields);
 
                 $resultBoxes[$box['name']] = [
@@ -98,6 +100,7 @@ if (!function_exists('save_acpt_meta_group_definition')) {
             return [
                 'group_id' => $groupId,
                 'boxes' => $resultBoxes,
+                'nested' => $nestedIds,
             ];
         } catch (\Throwable $exception) {
             do_action("acpt/error", $exception);
@@ -109,11 +112,12 @@ if (!function_exists('save_acpt_meta_group_definition')) {
 
 if (!function_exists('get_acpt_meta_group_structure')) {
     /**
-     * Read only. One meta group's boxes and top level fields, in ACPT's order, without values,
-     * and its post type locations in belongs_to (other kinds of location are left out at level 1).
+     * Read only. One meta group's boxes and top level fields, in ACPT's order, without values
+     * (a Repeater lists its own fields in `children`), and its post type locations in belongs_to (other kinds of location are left out at level 1).
      *
      * @param string $groupId
-     * @return array{id: string, name: string, belongs_to: list<array{post_type: string}>, boxes: list<array{id: string, name: string, fields: list<array{id: string, name: string, type: string, label: string}>}>}|WP_Error
+     * @return array{id: string, name: string, belongs_to: list<array{post_type: string}>, boxes: list<array{id: string, name: string, fields: list<array<string, mixed>>}>}|WP_Error
+     *         each field: {id: string, name: string, type: string, label: string, children?: list<field>}
      *         WP_Error codes: acpt_group_not_found, acpt_db_error.
      */
     function get_acpt_meta_group_structure(string $groupId)
@@ -128,13 +132,7 @@ if (!function_exists('get_acpt_meta_group_structure')) {
             $boxes = [];
 
             foreach ($structure['boxes'] as $box) {
-                $fields = [];
-
-                foreach ($box['fields'] as $field) {
-                    $fields[] = ['id' => $field['id'], 'name' => $field['name'], 'type' => $field['type'], 'label' => $field['label']];
-                }
-
-                $boxes[] = ['id' => $box['id'], 'name' => $box['name'], 'fields' => $fields];
+                $boxes[] = ['id' => $box['id'], 'name' => $box['name'], 'fields' => array_map([PublicApiV1Helper::class, 'publicStructureField'], $box['fields'])];
             }
 
             $belongsTo = [];
@@ -161,8 +159,9 @@ if (!function_exists('add_acpt_meta_fields')) {
      *
      * @param string $groupId
      * @param array<int, array<string, mixed>> $boxes the shape of a definition's boxes
-     * @return array{boxes: array<string, array{id: string, fields: array<string, string>}>}|WP_Error
-     *         the boxes and fields sent, box name => id and field name => id.
+     * @return array{boxes: array<string, array{id: string, fields: array<string, string>}>, nested: array<string, string>}|WP_Error
+     *         the boxes and fields sent, box name => id and field name => id; nested: the path of
+     *         each child field (`box/repeater/child`) => its id.
      *         WP_Error codes: acpt_group_not_found, acpt_invalid_definition (data: {path: string}),
      *         acpt_field_name_taken (data: {name: string}), acpt_db_error. After any WP_Error the caller rolls back.
      */
@@ -216,6 +215,7 @@ if (!function_exists('add_acpt_meta_fields')) {
 
             $result = [];
             $fieldIds = $existingFieldIds;
+            $nestedIds = [];
             $pendingConditions = [];
 
             foreach (array_values($boxes) as $box) {
@@ -227,7 +227,7 @@ if (!function_exists('add_acpt_meta_fields')) {
                     $firstSort = 0;
                 }
 
-                $added = PublicApiV1Helper::insertFields($boxId, $box['fields'], $firstSort, $pendingConditions);
+                $added = PublicApiV1Helper::insertFields($boxId, $box['fields'], $firstSort, $pendingConditions, $nestedIds, $box['name']);
                 $fieldIds = array_merge($fieldIds, $added);
 
                 $result[$box['name']] = ['id' => $boxId, 'fields' => $added];
@@ -236,7 +236,7 @@ if (!function_exists('add_acpt_meta_fields')) {
             // a condition may name a field sent in a later box, or one the group already had
             PublicApiV1Helper::insertConditions($pendingConditions, $fieldIds);
 
-            return ['boxes' => $result];
+            return ['boxes' => $result, 'nested' => $nestedIds];
         } catch (\Throwable $exception) {
             do_action("acpt/error", $exception);
 
@@ -621,6 +621,7 @@ if (!function_exists('bulk_save_acpt_meta_field_values')) {
             }
 
             $postTypes = PublicApiV1Helper::postTypes(array_keys($postIds));
+            $images = [];
 
             // 3. row checks, previous values read before anything is written
             $toWrite = [];
@@ -666,7 +667,7 @@ if (!function_exists('bulk_save_acpt_meta_field_values')) {
                     continue;
                 }
 
-                $shapeError = PublicApiV1Helper::validateValue($field, $row['value']);
+                $shapeError = PublicApiV1Helper::validateValue($field, $row['value'], $images);
 
                 if ($shapeError !== null) {
                     $result['errors'][$i] = ['code' => 'acpt_validation_failed', 'message' => $shapeError];
@@ -713,7 +714,7 @@ if (!function_exists('bulk_save_acpt_meta_field_values')) {
                         $deletes[] = $wpdb->prepare("(post_id = %d AND meta_key = %s)", $item['post_id'], $key);
                     }
 
-                    foreach (PublicApiV1Helper::metaRows($item['field'], $item['value']) as $key => $value) {
+                    foreach (PublicApiV1Helper::metaRows($item['field'], $item['value'], $images) as $key => $value) {
                         $inserts[] = $wpdb->prepare("(%d, %s, %s)", $item['post_id'], $key, $value);
                     }
                 }
@@ -742,7 +743,8 @@ if (!function_exists('bulk_save_acpt_meta_field_values')) {
 
 if (!function_exists('get_acpt_field_storage_keys')) {
     /**
-     * The meta keys a field stores its value under: main key first, then sidecar keys.
+     * The meta keys a field stores its value under: main key first, then sidecar keys. A child
+     * field answers []: its values live inside its parent's.
      *
      * @param string $fieldId
      * @return list<string>|WP_Error
@@ -762,6 +764,25 @@ if (!function_exists('get_acpt_field_storage_keys')) {
         }
 
         return $fields[$fieldId]['storage_keys'];
+    }
+}
+
+if (!function_exists('count_acpt_meta_field_rows')) {
+    /**
+     * Read only. How many rows a top level Repeater field holds on each of these posts, as
+     * get_acpt_field() would return them; 0 when nothing is stored.
+     *
+     * @param string $fieldId
+     * @param array<int, int> $objectIds at most 500
+     * @return array<int, int>|WP_Error post id => row count.
+     *         WP_Error codes: acpt_unknown_field (no such field, or not a top level Repeater),
+     *         acpt_validation_failed (more than 500 ids, or an id that isn't an int), acpt_db_error.
+     */
+    function count_acpt_meta_field_rows(string $fieldId, array $objectIds)
+    {
+        $unknown = new WP_Error('acpt_unknown_field', 'Not a field that holds rows.', ['field_ids' => [$fieldId]]);
+
+        return $unknown;
     }
 }
 

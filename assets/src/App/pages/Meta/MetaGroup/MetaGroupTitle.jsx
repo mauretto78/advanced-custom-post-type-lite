@@ -7,12 +7,12 @@ import {isEmpty} from "../../../utils/objects";
 import {styleVariants} from "../../../constants/styles";
 import Button from "../../../components/Button";
 import {alphanumericallyValid} from "../../../utils/validation";
+import {onActivationKey} from "../../../utils/keyboard";
 import Input from "../../../components/Forms/Input";
 import {slugify, transliterate} from "transliteration";
 import {Icon} from "@iconify/react";
 import Tooltip from "../../../components/Tooltip";
 import InputHidden from "../../../components/Forms/InputHidden";
-
 
 const MetaGroupTitle = ({groupId}) => {
 
@@ -42,13 +42,11 @@ const MetaGroupTitle = ({groupId}) => {
     });
     const [formVisible, setFormVisible] = useState(false);
 
-    /**
-     *
-     * @return {string|*}
-     */
-    const name = () => {
+    const savedName = !isEmpty(group) ? group.name : "group_name";
 
-        if(errors && errors['name']){
+    const renderName = () => {
+
+        if(errors?.name){
             return (
                 <span className="invalid-feedback">
                     {useTranslation("Group name error(s). Please fix it.")}
@@ -56,7 +54,7 @@ const MetaGroupTitle = ({groupId}) => {
             );
         }
 
-        if(errors && errors['belongs']){
+        if(errors?.belongs){
             return (
                 <span className="invalid-feedback">
                     {useTranslation("Location rules error(s). Please fix it.")}
@@ -64,36 +62,20 @@ const MetaGroupTitle = ({groupId}) => {
             );
         }
 
-        if(watchedName){
-            return (
-                <span>{watchedName}</span>
-            );
-        }
-
         return (
-            <span>{!isEmpty(group) ? group.name : "group_name"}</span>
+            <span>{watchedName || savedName}</span>
         );
     };
 
-    /**
-     *
-     * @return {null|*}
-     */
-    const label = () => {
+    const renderLabel = () => {
+        const label = watchedLabel || group?.label;
 
-        if(watchedLabel){
-            return (
-                <span className="color-gray">{watchedLabel}</span>
-            );
-        }
+        return label ? <span className="color-gray">{label}</span> : useTranslation("Group name");
+    };
 
-        if(!isEmpty(group) && group.label){
-            return (
-                <span className="color-gray">{group.label}</span>
-            );
-        }
-
-        return useTranslation("Group name");
+    const toggleAutoSlug = (e) => {
+        e.preventDefault();
+        setAutoSlug(!autoSlug);
     };
 
     return (
@@ -137,7 +119,7 @@ const MetaGroupTitle = ({groupId}) => {
                             size="xs"
                             register={register}
                             placeholder={useTranslation("Group name")}
-                            defaultValue={!isEmpty(group) ? group.name : "group_name"}
+                            defaultValue={savedName}
                             errors={errors}
                             isRequired={true}
                             onChangeCapture={() => {
@@ -159,26 +141,18 @@ const MetaGroupTitle = ({groupId}) => {
                         <Tooltip
                             label={
                                 <span
-                                    className={`acpt-btn-switch ${autoSlug === true ? 'active' : ''}`}
+                                    className={`acpt-btn-switch ${autoSlug ? 'active' : ''}`}
                                     role="switch"
                                     aria-label={useTranslation("Automatic slug")}
                                     aria-checked={autoSlug}
                                     tabIndex={0}
-                                    onClick={e => {
-                                        e.preventDefault();
-                                        setAutoSlug(!autoSlug);
-                                    }}
-                                    onKeyDown={e => {
-                                        if(e.key === 'Enter' || e.key === ' '){
-                                            e.preventDefault();
-                                            setAutoSlug(!autoSlug);
-                                        }
-                                    }}
+                                    onClick={toggleAutoSlug}
+                                    onKeyDown={onActivationKey(toggleAutoSlug)}
                                 >
-                                <Icon icon="bx-link" width={18} />
-                            </span>
+                                    <Icon icon="bx-link" width={18} />
+                                </span>
                             }
-                            tip={useTranslation(`${autoSlug ? 'Auto slug ON' : 'Auto slug OFF'}`)}
+                            tip={useTranslation(autoSlug ? 'Auto slug ON' : 'Auto slug OFF')}
                             icon={false}
                         />
                     </div>
@@ -186,13 +160,11 @@ const MetaGroupTitle = ({groupId}) => {
             ) : (
                 <React.Fragment>
                     <h1>
-                        {name()}
+                        {renderName()}
                     </h1>
-                    {label() && (
-                        <span className="font-regular text-normal">
-                    {label()}
-                </span>
-                    )}
+                    <span className="font-regular text-normal">
+                        {renderLabel()}
+                    </span>
                 </React.Fragment>
             )}
             <Button
@@ -200,10 +172,11 @@ const MetaGroupTitle = ({groupId}) => {
                 size="sm"
                 icon={formVisible ? 'bx:x' : 'bx:cog'}
                 onClick={(e) => {
-                e.preventDefault();
-                setFormVisible(!formVisible);
-            }}>
-                {useTranslation(`${formVisible ? 'Close' : 'Edit'}`)}
+                    e.preventDefault();
+                    setFormVisible(!formVisible);
+                }}
+            >
+                {useTranslation(formVisible ? 'Close' : 'Edit')}
             </Button>
         </div>
     );

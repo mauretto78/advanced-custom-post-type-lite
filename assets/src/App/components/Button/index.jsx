@@ -1,15 +1,9 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import {Icon} from "@iconify/react";
+import ButtonContent from "./ButtonContent.jsx";
 import {styleVariants} from "../../constants/styles";
 import {sizes} from "../../constants/forms.jsx";
 import {inlineStyleShape} from "../../constants/propShapes.jsx";
-
-const iconWidth = (size) => {
-    if (size === 'xs') return 14;
-    if (size === 'sm') return 16;
-    return 18;
-};
 
 const Button = ({style = 'default', size = 'default', type = 'submit', onClick, disabled = false, css, className, children, icon, iconPosition = 'left', testId, ariaLabel}) => {
 
@@ -18,26 +12,14 @@ const Button = ({style = 'default', size = 'default', type = 'submit', onClick, 
             style={css}
             type={type}
             onClick={onClick}
-            className={`acpt-btn acpt-btn-${style} acpt-btn-${size} ${className ? className : ''}`}
+            className={`acpt-btn acpt-btn-${style} acpt-btn-${size} ${className || ''}`}
             disabled={disabled}
             data-testid={testId ? "button-"+testId : null}
             aria-label={ariaLabel}
         >
-            {icon ? (
-                <span className="i-flex-center">
-                    {iconPosition === 'left' ? (
-                        <React.Fragment>
-                            <Icon icon={icon} width={iconWidth(size)} />
-                            {children}
-                        </React.Fragment>
-                    ) : (
-                        <React.Fragment>
-                            {children}
-                            <Icon icon={icon} width={iconWidth(size)} />
-                        </React.Fragment>
-                    ) }
-                </span>
-            ) : children}
+            <ButtonContent icon={icon} iconPosition={iconPosition} size={size}>
+                {children}
+            </ButtonContent>
         </button>
     );
 };

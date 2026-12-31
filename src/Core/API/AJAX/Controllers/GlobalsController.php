@@ -141,8 +141,8 @@ class GlobalsController extends AbstractController
             $dbCheck = (empty($dbHealthCheck)) ? 'ok' : 'Missing tables or columns';
 
             foreach ($dbHealthCheck as $issue) {
-                if (is_array($issue) && isset($issue['engine'])) {
-                    $dbCheck = 'Missing tables or columns, or tables not using the InnoDB engine';
+                if (is_array($issue) && (isset($issue['engine']) || isset($issue['collation']))) {
+                    $dbCheck = 'Missing tables or columns, or tables with the wrong engine or collation';
                     break;
                 }
             }

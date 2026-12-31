@@ -2,27 +2,18 @@ import React, {useEffect, useState} from 'react';
 import PropTypes from 'prop-types';
 import {get} from 'react-hook-form';
 import {displayOptions, fieldGroupsDisplay} from "../../constants/fields.jsx";
+import {onActivationKey} from "../../utils/keyboard.jsx";
 
 const DisplayPickerItem = ({option, handleSelect, isActive}) => {
 
     if(!option.value) return;
 
     /**
-     * Generates a visual representation of a "micon" component based on a specified layout type.
-     *
-     * Depending on the option value, the component renders one of the following layouts:
-     * - STANDARD: A default layout with a top section containing dots and a body composed of rows.
-     * - VERTICAL_TABS: A layout with vertical tabs on the left and a row-based body on the right.
-     * - HORIZONTAL_TABS: A layout with horizontal tabs at the top and a row-based body below.
-     *
-     * @function micon
-     * @returns {JSX.Element} The rendered micon component with the appropriate layout based on the selected option value.
+     * A small drawing of the layout: tabs, accordion or plain rows.
      */
     const micon = () => {
 
-        const val = option.value;
-
-        switch(val) {
+        switch(option.value) {
             default:
             case fieldGroupsDisplay.STANDARD:
                 return (
@@ -94,18 +85,12 @@ const DisplayPickerItem = ({option, handleSelect, isActive}) => {
 
     return (
         <div
-            key={option.value}
             className={`mode-option ${isActive ? 'active' : ''}`}
             role="radio"
-            aria-checked={!!isActive}
+            aria-checked={isActive}
             tabIndex={0}
             onClick={() => handleSelect(option.value)}
-            onKeyDown={(e) => {
-                if(e.key === 'Enter' || e.key === ' '){
-                    e.preventDefault();
-                    handleSelect(option.value);
-                }
-            }}
+            onKeyDown={onActivationKey(() => handleSelect(option.value))}
         >
             {micon()}
             {option.label || option.value}
@@ -126,9 +111,7 @@ const DisplayPicker = ({id, defaultValue, description, validate, register, error
 
     const handleSelect = (value) => {
         setSelected(value);
-        if (setValue) {
-            setValue(id, value);
-        }
+        setValue?.(id, value);
     };
 
     return (

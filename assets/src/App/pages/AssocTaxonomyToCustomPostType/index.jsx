@@ -1,48 +1,39 @@
 import React, {useEffect} from 'react';
-import {Link, useParams} from "react-router-dom";
 import {useDispatch, useSelector} from "react-redux";
-import {metaTitle, isRTLOrientation} from "../../utils/misc";
-import useTranslation from "../../hooks/useTranslation";
-import {fetchTaxonomies} from "../../redux/reducers/fetchTaxonomiesSlice";
-import {fetchCustomPostTypes} from "../../redux/reducers/fetchCustomPostTypesSlice";
-import Loader from "../../components/Loader";
-import Layout from "../../layout/Layout";
-import {styleVariants} from "../../constants/styles";
+import {Link, useParams} from "react-router-dom";
 import Alert from "../../components/Alert";
-import Tooltip from "../../components/Tooltip";
-import AssocTaxonomyToCustomPostTypeElement from "./AssocTaxonomyToCustomPostTypeElement";
-import {filterById, filterByLabel, isEmpty} from "../../utils/objects";
+import AssociationTable from "../../components/AssociationTable/index.jsx";
 import ButtonLink from "../../components/ButtonLink";
-import Pagination from "../../components/Pagination/index.jsx";
+import Loader from "../../components/Loader";
+import Tooltip from "../../components/Tooltip";
+import {styleVariants} from "../../constants/styles";
+import useTranslation from "../../hooks/useTranslation";
+import Layout from "../../layout/Layout";
+import {assocTaxonomyToPostType} from "../../redux/reducers/assocTaxonomyToPostTypeSlice";
+import {fetchCustomPostTypes} from "../../redux/reducers/fetchCustomPostTypesSlice";
+import {fetchTaxonomies} from "../../redux/reducers/fetchTaxonomiesSlice";
+import {metaTitle} from "../../utils/misc";
+import {getPageSize} from "../../utils/pagination.jsx";
 
 const AssocTaxonomyToCustomPostType = () => {
 
-    const documentGlobals = document.globals;
-    const settings = documentGlobals.settings;
-
-    // manage global state
     const dispatch = useDispatch();
-    const {data: fetchedTaxonomies, loading: loadingTaxonomies} = useSelector(state => state.fetchTaxonomies);
-    const {data: fetchedPosts, loading: loadingPosts} = useSelector(state => state.fetchCustomPostTypes);
+    const {postType, page} = useParams();
+    const {data: taxonomies, loading: loadingTaxonomies} = useSelector(state => state.fetchTaxonomies);
+    const {data: postTypes, loading: loadingPostTypes} = useSelector(state => state.fetchCustomPostTypes);
 
-    // manage local state
-    const {postType} = useParams();
-    const {page} = useParams();
-    const perPage = (settings?.length > 0 && filterByLabel(settings, 'key', 'records_per_page') !== '') ? filterByLabel(settings, 'key', 'records_per_page').value : 20;
-    const totalPages = Math.ceil( fetchedTaxonomies.count / perPage );
+    const title = `${useTranslation("Associate taxonomies to")} ${postType}`;
 
     useEffect(() => {
-        metaTitle(useTranslation(`${useTranslation("Associate taxonomies to")} ${postType}`));
+        metaTitle(title);
         dispatch(fetchTaxonomies({
             page: page ? page : 1,
-            perPage: perPage
+            perPage: getPageSize()
         }));
-        dispatch(fetchCustomPostTypes({
-            postType:postType
-        }));
+        dispatch(fetchCustomPostTypes({postType}));
     }, [page, postType]);
 
-    if(loadingTaxonomies && loadingPosts){
+    if(loadingTaxonomies && loadingPostTypes){
         return <Loader/>;
     }
 
@@ -54,7 +45,7 @@ const AssocTaxonomyToCustomPostType = () => {
 
     return (
         <Layout
-            title={`${useTranslation("Associate taxonomies to")} ${postType}`}
+            title={title}
             actions={actions}
             crumbs={[
                 {
@@ -66,66 +57,26 @@ const AssocTaxonomyToCustomPostType = () => {
                     link: `/view/${postType}`
                 },
                 {
-                    label: `${useTranslation("Associate taxonomies to")} ${postType}`
+                    label: title
                 }
             ]}
         >
-            {fetchedPosts.length  > 0 && fetchedTaxonomies.records && fetchedTaxonomies.records.length > 0 ? (
-                <div className="responsive with-shadow b-rounded">
-                    <table className={`acpt-table rounded ${isRTLOrientation()}`}>
-                        <thead>
-                            <tr>
-                                <th>
-                                    <Tooltip
-                                        tip={useTranslation("Taxonomy slug. The post name/slug. Used for various queries for taxonomy content.")}
-                                        label={useTranslation("Slug")}
-                                    />
-                                </th>
-                                <th>
-                                    {useTranslation("Type")}
-                                </th>
-                                <th>
-                                    <Tooltip
-                                        tip={useTranslation("Singular label. Used when a singular label is needed")}
-                                        label={useTranslation("Singular")}
-                                    />
-                                </th>
-                                <th>
-                                    <Tooltip
-                                        tip={useTranslation("Plural label. Used for the taxonomy admin menu item")}
-                                        label={useTranslation("Plural")}
-                                    />
-                                </th>
-                                <th>
-                                    {useTranslation("Associate")}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {fetchedTaxonomies.records && fetchedTaxonomies.records.map((record) => (
-                                <AssocTaxonomyToCustomPostTypeElement
-                                    record={record}
-                                    key={record.id}
-                                    postType={postType}
-                                    defaultChecked={!isEmpty(filterById(fetchedPosts[0].taxonomies, record.id))}
-                                />
-                            ))}
-                        </tbody>
-                        {totalPages > 1 && (
-                            <tfoot>
-                            <tr>
-                                <td colSpan={5}>
-                                    <Pagination
-                                        currentPage={page ? parseInt(page) : 1}
-                                        totalRows={fetchedTaxonomies.count}
-                                        baseLink={`/assoc-taxonomy-post/${postType}`}
-                                    />
-                                </td>
-                            </tr>
-                            </tfoot>
-                        )}
-                    </table>
-                </div>
+            {postTypes.length > 0 && taxonomies.records?.length > 0 ? (
+                <AssociationTable
+                    list={taxonomies}
+                    nameKey="slug"
+                    nameHeader={
+                        <Tooltip
+                            tip={useTranslation("Taxonomy slug. The post name/slug. Used for various queries for taxonomy content.")}
+                            label={useTranslation("Slug")}
+                        />
+                    }
+                    target={postType}
+                    associated={postTypes[0].taxonomies ?? []}
+                    associate={element => assocTaxonomyToPostType({postType, taxonomies: [element]})}
+                    associatedMessage={useTranslation("Custom post type was associated to selected taxonomies")}
+                    baseLink={`/assoc-taxonomy-post/${postType}`}
+                />
             ) : (
                 <Alert style={styleVariants.SECONDARY}>
                     {useTranslation("No taxonomies found.")} <Link to="/register_taxonomy">{useTranslation("Register the first one")}</Link>!

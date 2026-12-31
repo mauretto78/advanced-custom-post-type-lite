@@ -22,7 +22,8 @@ const CanvasBox = ({box, boxIndex}) => {
     // name/label (checkIfNameIsValid / alphanumericallyValid / required) gets
     // the same red-border treatment as a field with an error.
     const {formState: {errors}} = useFormContext();
-    const hasErrors = !!errors?.boxes?.[boxIndex]?.name || !!errors?.boxes?.[boxIndex]?.label;
+    const boxErrors = errors?.boxes?.[boxIndex];
+    const hasErrors = !!boxErrors?.name || !!boxErrors?.label;
 
     // Sortable for box reordering
     const {setNodeRef, isDragging, transform, transition, listeners, attributes} = useSortable({
@@ -50,21 +51,10 @@ const CanvasBox = ({box, boxIndex}) => {
         dispatch(unsetActiveElement());
     };
 
-    const [isExpanded, setIsExpanded] = useState(!savedIsClosed(box.id));
+    const [isExpanded, setIsExpanded] = useState(() => !savedIsClosed(box.id));
 
-    /**
-     * Toggles the expansion state of a UI element and performs related actions.
-     *
-     * When the current state is expanded, calling this function will collapse
-     * the element and invoke the `saveIsClosed` function with a unique identifier.
-     * If the current state is collapsed, the function will expand the element and
-     * invoke the `releaseSaveIsClosed` function with the same identifier.
-     *
-     * This function is typically used to manage the expanded or collapsed state
-     * of a UI component, as well as to persist or release the state information
-     * through associated actions.
-     */
-    const handleExpand = () => {
+    // remembered in the browser: a collapsed box is still collapsed after a reload
+    const handleToggle = () => {
         setIsExpanded(!isExpanded);
 
         if(isExpanded) {
@@ -72,7 +62,7 @@ const CanvasBox = ({box, boxIndex}) => {
         } else {
             releaseSaveIsClosed(box.id);
         }
-    }
+    };
 
     return (
         <div
@@ -91,19 +81,19 @@ const CanvasBox = ({box, boxIndex}) => {
                 hasErrors={hasErrors}
                 onClick={handleBoxClick}
                 isExpanded={isExpanded}
-                setIsExpanded={handleExpand}
+                onToggle={handleToggle}
             />
             {isExpanded ? (
                 <div
                     ref={fieldsDrop.setNodeRef}
-                    className={`canvas-box-fields p-12 flex`}
+                    className="canvas-box-fields p-12 flex"
                     style={{flexWrap: "wrap", minHeight: "80px"}}
                 >
                     {rootFields.length === 0 && (
                         <div className={`flex-absolute-center b-rounded m-12 w-100 p-24 bg-pale-gray ${fieldsDrop.isOver ? 'with-primary-border' : 'with-border'}`}>
-                        <span className="color-medium-gray">
-                            {useTranslation(fieldsDrop.isOver ? "Release" : "Drop fields here")}
-                        </span>
+                            <span className="color-medium-gray">
+                                {useTranslation(fieldsDrop.isOver ? "Release" : "Drop fields here")}
+                            </span>
                         </div>
                     )}
                     {rootFields.map((field, fi) => (

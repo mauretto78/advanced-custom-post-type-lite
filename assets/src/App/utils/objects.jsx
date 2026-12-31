@@ -28,11 +28,7 @@ export const inArray = (needle, haystack) => {
  */
 export const isEmpty = (obj) => {
 
-    if(null === obj){
-        return true;
-    }
-
-    if(obj === undefined){
+    if(obj === null || obj === undefined){
         return true;
     }
 
@@ -56,19 +52,7 @@ export const isEmpty = (obj) => {
  */
 export const objLength = (obj) => {
 
-    if(obj === null){
-        return 0;
-    }
-
-    if(obj === undefined){
-        return 0;
-    }
-
-    if(typeof obj !== 'object'){
-        return 0;
-    }
-
-    if(!Object.keys(obj)){
+    if(obj === null || typeof obj !== 'object'){
         return 0;
     }
 
@@ -90,10 +74,6 @@ export const objLength = (obj) => {
  * @returns {boolean} Returns true if the key exists in the object and is not undefined; otherwise, returns false.
  */
 export const isset = (obj, key) => {
-    if(typeof obj === 'undefined'){
-        return false;
-    }
-
     if(typeof obj !== 'object'){
         return false;
     }
@@ -114,7 +94,6 @@ export const isset = (obj, key) => {
  */
 export const filterById = (jsonObject, id) => {
     if(
-        typeof jsonObject === 'undefined' ||
         jsonObject === null ||
         jsonObject === undefined ||
         id === null ||
@@ -145,7 +124,6 @@ export const filterById = (jsonObject, id) => {
  */
 export const filterByLabel = (jsonObject, label, value) => {
     if(
-        typeof jsonObject === 'undefined' ||
         jsonObject === null ||
         jsonObject === undefined ||
         label === null ||
@@ -155,41 +133,9 @@ export const filterByLabel = (jsonObject, label, value) => {
     }
 
     const result = jsonObject.filter((jsonObject) => {
-        if(
-            typeof jsonObject[label] === 'undefined' ||
-            !jsonObject[label]
-        ){
-            return false;
-        }
-
-        return (jsonObject[label] === value);
+        // an empty value never matches, not even another empty value
+        return Boolean(jsonObject[label]) && jsonObject[label] === value;
     });
-
-    if(result.length > 0){
-        return result[0];
-    }
-
-    return {};
-};
-
-/**
- * Filters a JSON object array and retrieves the first object where the 'value' key matches the specified value.
- *
- * @param {Array<Object>} jsonObject - The array of JSON objects to be filtered.
- *                                     If undefined, an empty object is returned.
- * @param {*} value - The value to match against the 'value' key in the objects.
- * @returns {Object} The first object from the array where the 'value' key matches the specified value,
- *                   or an empty object if no match is found or if the input array is undefined.
- */
-export const filterByValue = (jsonObject, value) => {
-    if(
-        typeof jsonObject === 'undefined' ||
-        jsonObject === null
-    ){
-        return {};
-    }
-
-    const result = jsonObject.filter((jsonObject) => {return (jsonObject['value'] === value);});
 
     if(result.length > 0){
         return result[0];
@@ -256,8 +202,7 @@ export const objectToEscapedJson = (object) => {
 
     if(
         typeof object !== 'object' ||
-        object === null ||
-        object === undefined
+        object === null
     ){
         return '';
     }
@@ -307,15 +252,13 @@ export const fetchSettingValue = (key, settings, defaultValue) => {
         return defaultValue;
     }
 
-    if(typeof filterByLabel(settings, 'key', key) === 'undefined'){
+    const setting = filterByLabel(settings, 'key', key);
+
+    if(isEmpty(setting)){
         return defaultValue;
     }
 
-    if(isEmpty(filterByLabel(settings, 'key', key))){
-        return defaultValue;
-    }
-
-    const value = filterByLabel(settings, 'key', key).value;
+    const {value} = setting;
 
     if(value === "1"){
         return 1;
@@ -326,38 +269,6 @@ export const fetchSettingValue = (key, settings, defaultValue) => {
     }
 
     return value;
-};
-
-/**
- * Moves an element within an array from one position to another, creating a new array without mutating the original.
- *
- * @param {Array} arr - The source array.
- * @param {number} from - The index of the element to move.
- * @param {number} to - The target index where the element should be moved.
- * @returns {Array} A new array with the element moved to the specified position.
- */
-export const arrayMove = (arr, from, to) => {
-
-    if(!isArray(arr)){
-        return [];
-    }
-
-    const next = arr.slice();
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    return next;
-};
-
-export const reorderObjectByIdOrder = (obj, idOrder) => {
-    const next = {};
-    for (const id of idOrder) {
-        if (obj[id] !== undefined) next[id] = obj[id];
-    }
-    // keep any stragglers that weren’t in the order array (optional)
-    for (const id of Object.keys(obj)) {
-        if (next[id] === undefined) next[id] = obj[id];
-    }
-    return next;
 };
 
 const UNSAFE_KEYS = ['__proto__', 'prototype', 'constructor'];

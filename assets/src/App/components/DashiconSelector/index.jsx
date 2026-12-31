@@ -4,10 +4,11 @@ import DashiconSelectorItem from "./DashiconSelectorItem";
 import PropTypes from 'prop-types';
 import {isValidHttpUrl} from "../../utils/strings";
 
+const ICONIFY_API_ROOT = 'https://api.iconify.design/';
+
 const DashiconSelector = ({type, defaultIcon = null, callback}) => {
 
     const [searchResults, setSearchResults] = useState([]);
-    const ICONIFY_API_ROOT = 'https://api.iconify.design/';
 
     /**
      * Filter icons
@@ -31,13 +32,7 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
         fetch(`${ICONIFY_API_ROOT}collection?prefix=dashicons`)
             .then(res => res.json())
             .then(res => {
-                let icons = [];
-
-                res.uncategorized && res?.uncategorized.map((icon)=>{
-                    icons.push(`dashicons-${icon}`);
-                });
-
-                setSearchResults(icons);
+                setSearchResults((res.uncategorized || []).map(icon => `dashicons-${icon}`));
             })
         ;
     };
@@ -48,7 +43,7 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
     const openWpMedia = () => {
 
         if (typeof wp === 'undefined' || !wp.media) {
-                alert(useTranslation('The media gallery is not available. You must admin_enqueue this function: wp_enqueue_media()'));
+            alert(useTranslation('The media gallery is not available. You must admin_enqueue this function: wp_enqueue_media()'));
             return;
         }
 
@@ -60,11 +55,9 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
             multiple: false
         });
 
-        image.on( 'select', function ( e ) {
-            const uploaded_image = image.state().get( 'selection' ).first();
-            const image_url = uploaded_image.toJSON().url;
-            callback(image_url);
-        } );
+        image.on('select', () => {
+            callback(image.state().get('selection').first().toJSON().url);
+        });
 
         image.open();
     };
@@ -123,7 +116,6 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
                         }}
                     />
                 </div>
-
             </React.Fragment>
         );
     }
@@ -136,14 +128,12 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
                     className="form-control"
                     data-testid="dashicon-selector-input"
                     placeholder={useTranslation("Type at least 3 characters to start searching.")}
-                    onChange={async e => {
+                    onChange={e => {
                         const search = e.currentTarget.value;
 
                         if (search.length === 0) {
                             fetchIcons();
-                        }
-
-                        if (search.length >= 3) {
+                        } else if (search.length >= 3) {
                             searchIcons(search);
                         }
                     }}
@@ -164,7 +154,6 @@ const DashiconSelector = ({type, defaultIcon = null, callback}) => {
                     ))}
                 </div>
             )}
-
         </React.Fragment>
     );
 };

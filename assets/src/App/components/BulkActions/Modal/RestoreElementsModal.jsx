@@ -7,10 +7,6 @@ import {metaTypes} from "../../../constants/metaTypes";
 import {isRTLOrientation} from "../../../utils/misc";
 
 const RestoreElementsModal = ({belongsTo}) => {
-    const documentGlobals = document.globals;
-    const globals = documentGlobals.globals;
-    const globalFind = globals.find;
-
     const hiddenElms = hiddenElements(belongsTo);
 
     // mange local state
@@ -26,20 +22,22 @@ const RestoreElementsModal = ({belongsTo}) => {
      * @return {*}
      */
     const getElement = (elm) => {
-        if(!globalFind[belongsTo]){
+        const elements = document.globals.globals.find[belongsTo];
+
+        if(!elements){
             return;
         }
+
+        const labelBy = (key) => {
+            const matches = elements.filter(el => el[key] === elm);
+
+            return matches.length === 1 ? matches[0].label : undefined;
+        };
 
         switch (belongsTo) {
         case "woo_product_data":
         case metaTypes.META:
-            const find = globalFind[belongsTo].filter(el => el.value === elm);
-
-            if(find.length !== 1){
-                return;
-            }
-
-            return find[0].label;
+            return labelBy('value');
         default:
             return elm;
         }
@@ -82,8 +80,7 @@ const RestoreElementsModal = ({belongsTo}) => {
                                             restoreHiddenElement(elm, belongsTo);
                                             forceUpdate();
 
-                                            const event = new Event('restoredElement');
-                                            document.dispatchEvent(event);
+                                            document.dispatchEvent(new Event('restoredElement'));
                                         }}
                                     >
                                         {useTranslation("Restore")}

@@ -23,3 +23,11 @@ export const isJsonString = (str) => {
 
     return true;
 };
+
+/**
+ * Parses a JSON string, null if it isn't valid
+ *
+ * @param {string} str
+ * @returns {*}
+ */
+export const parseJson = (str) => isJsonString(str) ? JSON.parse(str) : null;

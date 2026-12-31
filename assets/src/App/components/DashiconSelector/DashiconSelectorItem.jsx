@@ -1,6 +1,7 @@
 import React from 'react';
 import {Icon} from "@iconify/react";
 import PropTypes from 'prop-types';
+import {onActivationKey} from "../../utils/keyboard.jsx";
 
 const DashiconSelectorItem = ({icon, isSelected, callback}) => {
 
@@ -11,15 +12,8 @@ const DashiconSelectorItem = ({icon, isSelected, callback}) => {
             role="button"
             tabIndex={0}
             aria-pressed={!!isSelected}
-            onClick={()=>{
-                callback(icon);
-            }}
-            onKeyDown={(e) => {
-                if(e.key === 'Enter' || e.key === ' '){
-                    e.preventDefault();
-                    callback(icon);
-                }
-            }}
+            onClick={() => callback(icon)}
+            onKeyDown={onActivationKey(() => callback(icon))}
         >
             <Icon icon={icon} width="24px"/>
         </div>

@@ -4,9 +4,9 @@ namespace ACPT_Lite\Core\Generators\CustomPostType;
 
 use ACPT_Lite\Constants\MetaGroupDisplay;
 use ACPT_Lite\Core\Generators\AbstractGenerator;
-use ACPT_Lite\Core\Helper\Fields;
 use ACPT_Lite\Core\Helper\Strings;
 use ACPT_Lite\Core\Models\Meta\MetaBoxModel;
+use ACPT_Lite\Core\Models\Meta\MetaFieldModel;
 use ACPT_Lite\Core\Models\Meta\MetaGroupModel;
 use ACPT_Lite\Utils\PHP\Cookie;
 
@@ -137,6 +137,12 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                             $idBox,
                             $boxLabel,
                             function ($post, $data) use ($boxRows) {
+                                $draftId = self::prefilledDraftId($this->postId, $post, $this->groupModel->getBoxes());
+
+                                if ($draftId !== null) {
+                                    $boxRows = $this->boxRows($this->groupModel->getBoxes(), $draftId) ?: $boxRows;
+                                }
+
                                 echo $this->recordIdInput();
                                 ?>
                                 <div class="acpt-admin-vertical-tabs-btn-wrapper with-margins">
@@ -159,16 +165,7 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                                 foreach ($boxRows as $boxId => $row): ?>
 											<div id="<?php echo $boxId; ?>" class="acpt-admin-vertical-panel with-borders <?php echo $this->isActiveTab($boxId, $index, $this->postId); ?>">
 												<?php
-                                                foreach ($row['rows'] as $fields) {
-                                                    echo "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                                                    foreach ($fields as $field) {
-                                                        echo $field;
-                                                    }
-
-                                                    echo "</div>";
-                                                }
-
+                                                echo $this->fieldRowsHtml($row['rows']);
                                 $index++; ?>
 											</div>
 										<?php endforeach; ?>
@@ -227,6 +224,12 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                             $idBox,
                             $boxLabel,
                             function ($post, $data) use ($boxRows) {
+                                $draftId = self::prefilledDraftId($this->postId, $post, $this->groupModel->getBoxes());
+
+                                if ($draftId !== null) {
+                                    $boxRows = $this->boxRows($this->groupModel->getBoxes(), $draftId) ?: $boxRows;
+                                }
+
                                 echo $this->recordIdInput();
                                 ?>
                                 <div class="acpt-admin-horizontal-tabs-wrapper" style="margin: 24px;" id="<?php echo $this->groupModel->getId(); ?>">
@@ -250,16 +253,7 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
                                 foreach ($boxRows as $boxId => $row): if ($row['isVisible']): ?>
                                             <div id="<?php echo $boxId; ?>" class="acpt-admin-horizontal-panel no-margin <?php echo $this->isActiveTab($boxId, $index, $this->postId); ?>">
 												<?php
-                                                foreach ($row['rows'] as $fields) {
-                                                    echo "<div class='acpt-admin-meta-row ".($row['isVisible'] == 0 ? ' hidden' : '')."'>";
-
-                                                    foreach ($fields as $field) {
-                                                        echo $field;
-                                                    }
-
-                                                    echo "</div>";
-                                                }
-
+                                                echo $this->fieldRowsHtml($row['rows']);
                                 $index++; ?>
                                             </div>
 										<?php endif;
@@ -288,49 +282,31 @@ class CustomPostTypeMetaGroupGenerator extends AbstractGenerator
     }
 
     /**
+     * The name and the field rows of each box; "isVisible" is the number of its visible fields.
+     *
      * @param MetaBoxModel[] $boxes
      * @param int|null $postId
      *
-     * @return array<string, array<string, mixed>>
+     * @return array<string, array<string, mixed>> empty when no field is visible
      * @throws \Exception
      */
     private function boxRows(array $boxes, ?int $postId = null)
     {
         $boxRows = [];
-        $visibleFieldsTotalCount = 0;
 
-        foreach ($boxes as $boxIndex => $box) {
-            $rows = Fields::extractFieldRows($box->getFields());
-            $rowFields = [];
+        foreach ($boxes as $box) {
+            $rows = $this->buildFieldRows($box->getFields(), function (MetaFieldModel $field) use ($postId) {
+                return CustomPostTypeMetaBoxFieldGenerator::generate($field, $postId);
+            }, false);
 
-            foreach ($rows as $index => $row) {
-                $visibleFieldsRowCount = 0;
-
-                foreach ($row as $field) {
-                    $fieldGenerator = CustomPostTypeMetaBoxFieldGenerator::generate($field, $postId);
-
-                    // @phpstan-ignore-next-line if.alwaysTrue
-                    if ($fieldGenerator) {
-                        if ($fieldGenerator->isVisible()) {
-                            $visibleFieldsTotalCount++;
-                            $visibleFieldsRowCount++;
-                        }
-
-                        $boxRows[$box->getId()]['isVisible'] = $visibleFieldsRowCount;
-                        $rowFields[$index][] = $fieldGenerator->render();
-                    }
-                }
-            }
-
-            $boxRows[$box->getId()]['boxName'] = $box->getUiName();
-            $boxRows[$box->getId()]['rows'] = $rowFields;
+            $boxRows[$box->getId()] = [
+                'boxName' => $box->getUiName(),
+                'isVisible' => array_sum(array_column($rows, 'isVisible')),
+                'rows' => $rows,
+            ];
         }
 
-        if ($visibleFieldsTotalCount > 0) {
-            return $boxRows;
-        }
-
-        return [];
+        return array_sum(array_column($boxRows, 'isVisible')) > 0 ? $boxRows : [];
     }
 
     /**

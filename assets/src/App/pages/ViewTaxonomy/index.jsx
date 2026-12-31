@@ -1,64 +1,36 @@
 import React, {useEffect, useState} from 'react';
-import {useDispatch, useSelector} from "react-redux";
 import {useNavigate, useParams} from "react-router-dom";
-import Loader from "../../components/Loader";
 import PageNotFound from "../404";
-import ButtonLink from "../../components/ButtonLink";
-import {styleVariants} from "../../constants/styles";
-import useTranslation from "../../hooks/useTranslation";
-import {changeCurrentAdminMenuLink, metaTitle} from "../../utils/misc";
-import {fetchTaxonomies} from "../../redux/reducers/fetchTaxonomiesSlice";
-import Layout from "../../layout/Layout";
 import Basic from "./Tabs/Basic";
-import Labels from "./Tabs/Labels";
 import Settings from "./Tabs/Settings";
-import {flushCookieMessages} from "../../utils/cookies";
-import {useTabsKeyboardNav} from "../../hooks/useTabsKeyboardNav";
+import ButtonLink from "../../components/ButtonLink";
+import LabelsCard from "../../components/Card/LabelsCard.jsx";
+import Loader from "../../components/Loader";
+import TabList from "../../components/Tabs/TabList.jsx";
+import {styleVariants} from "../../constants/styles";
+import {taxonomyLabels} from "../../constants/taxonomyLabels";
+import useTranslation from "../../hooks/useTranslation";
+import useViewPage from "../../hooks/useViewPage.jsx";
+import Layout from "../../layout/Layout";
+import {fetchTaxonomies} from "../../redux/reducers/fetchTaxonomiesSlice";
+import {changeCurrentAdminMenuLink} from "../../utils/misc";
 
 const ViewTaxonomy = () => {
-    // manage global state
-    const {data, loading} = useSelector(state => state.fetchTaxonomies);
-    const dispatch = useDispatch();
-
-    // manage local state
     const {taxonomy} = useParams();
-    const [activeTab, setActiveTab] = useState(0);
-    const [fetchError, setFetchError] = useState(false);
-
-    const tabs = [
-        "Basic",
-        "Labels",
-        "Settings"
-    ];
-
-    const {getTabProps} = useTabsKeyboardNav(activeTab, setActiveTab, tabs.length);
-
-    // manage redirect
     const navigate = useNavigate();
+    const [activeTab, setActiveTab] = useState(0);
 
     if(taxonomy === 'category' || taxonomy === 'product_cat'){
         navigate('/');
     }
 
-    // fetch post
+    const {record, loading, fetchError} = useViewPage({
+        state: "fetchTaxonomies",
+        fetch: fetchTaxonomies,
+        query: {taxonomy},
+    });
+
     useEffect(() => {
-        dispatch(fetchTaxonomies({
-            taxonomy: taxonomy
-        }))
-            .then(res => {
-                if(res.payload.length !== 1){
-                    setFetchError(true);
-                }
-
-                metaTitle(`${res.payload[0].singular}: ${useTranslation("global settings")}`);
-                flushCookieMessages();
-            })
-            .catch(err => {
-                setFetchError(true);
-                console.error(err);
-            })
-        ;
-
         changeCurrentAdminMenuLink('#/taxonomies');
     }, [taxonomy]);
 
@@ -67,9 +39,7 @@ const ViewTaxonomy = () => {
     }
 
     if(fetchError){
-        return (
-            <PageNotFound />
-        );
+        return <PageNotFound />;
     }
 
     const actions = [
@@ -87,30 +57,22 @@ const ViewTaxonomy = () => {
                     link: "/taxonomies"
                 },
                 {
-                    label: `${data.length > 0 ? data[0].singular : ""}: ${useTranslation("global settings")}`
+                    label: `${record?.singular ?? ""}: ${useTranslation("global settings")}`
                 }
             ]}
         >
             <div>
-                <div className="acpt-tabs">
-                    <ul
-                        role="tablist"
-                        className={`acpt-tablist mb-12`}
-                    >
-                        {tabs.map((tab, index) => (
-                            <li
-                                key={index}
-                                className={`acpt-accordion-tab ${activeTab === index ? "active" : ""}`}
-                                {...getTabProps(index)}
-                            >
-                                {tab}
-                            </li>
-                        ))}
-                    </ul>
-                </div>
-                {activeTab === 0 && (<Basic data={data}/>)}
-                {activeTab === 1 && (<Labels data={data} taxonomy={taxonomy}/>)}
-                {activeTab === 2 && (<Settings data={data} />)}
+                <TabList tabs={["Basic", "Labels", "Settings"]} activeTab={activeTab} setActiveTab={setActiveTab} />
+                {record && activeTab === 0 && <Basic taxonomy={record} />}
+                {record && activeTab === 1 && (
+                    <LabelsCard
+                        labels={taxonomyLabels}
+                        values={record.labels}
+                        regenerateAction="regenerateTaxonomyLabelsAction"
+                        regenerateData={{taxonomy}}
+                    />
+                )}
+                {record && activeTab === 2 && <Settings settings={record.settings} />}
             </div>
         </Layout>
     );

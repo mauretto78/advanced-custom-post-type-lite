@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 
 // {value,label} option, or an optgroup {label, options:[...]} — matches
-// Select.jsx / SelectMulti.jsx / ReactSelect.jsx's actual renderer logic.
+// Select.jsx / SelectMulti.jsx's actual renderer logic.
 export const selectOptionShape = PropTypes.shape({
     value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     label: PropTypes.string,
@@ -46,7 +46,7 @@ export const extraOptionShape = PropTypes.shape({
     icon: PropTypes.string,
 });
 
-// BelongsModal / BelongCondition-family location-rule row
+// BelongsModal location-rule row
 export const belongShape = PropTypes.shape({
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     belongsTo: PropTypes.string,

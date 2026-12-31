@@ -366,7 +366,8 @@ class WooCommerceProductDataRepository extends AbstractRepository
             return null;
         }
 
-        return $filteredFields[0];
+        // array_filter() keeps the keys: only the first field is at the index 0
+        return reset($filteredFields);
     }
 
     /**

@@ -183,57 +183,75 @@ class PublicApiV1Helper
             }
 
             foreach (array_values($box['fields']) as $j => $field) {
-                $path = "boxes[$i].fields[$j]";
+                $broken = self::invalidField($field, $fieldNames, $allNames);
 
-                if (!is_array($field)) {
-                    return $invalid($path);
-                }
-
-                // unique across the whole group: meta keys are built from box and field names
-                if (!self::isValidName($field['name'] ?? null) || in_array($field['name'], $fieldNames, true)) {
-                    return $invalid("$path.name");
+                if ($broken !== null) {
+                    return $invalid("boxes[$i].fields[$j]" . $broken);
                 }
 
                 $fieldNames[] = $field['name'];
-
-                if (!self::isValidLabel($field['label'] ?? null)) {
-                    return $invalid("$path.label");
-                }
-
-                if (!isset($field['type']) || !in_array($field['type'], self::fieldTypes(), true)) {
-                    return $invalid("$path.type");
-                }
-
-                if (in_array($field['type'], self::choiceTypes(), true)) {
-                    if (!isset($field['choices']) || !is_array($field['choices']) || empty($field['choices'])) {
-                        return $invalid("$path.choices");
-                    }
-
-                    $values = [];
-
-                    foreach (array_values($field['choices']) as $k => $choice) {
-                        // stored in varchar(255) columns
-                        if (!is_array($choice) || !isset($choice['value']) || !is_string($choice['value']) || mb_strlen($choice['value'], 'UTF-8') > 255 || in_array($choice['value'], $values, true)) {
-                            return $invalid("$path.choices[$k].value");
-                        }
-
-                        $values[] = $choice['value'];
-
-                        if (!isset($choice['label']) || !is_string($choice['label']) || mb_strlen($choice['label'], 'UTF-8') > 255) {
-                            return $invalid("$path.choices[$k].label");
-                        }
-                    }
-                }
-
-                $settingKey = self::invalidFieldSetting($field, $allNames);
-
-                if ($settingKey !== null) {
-                    return $invalid("$path.$settingKey");
-                }
             }
         }
 
         return null;
+    }
+
+    /**
+     * The path of the first broken rule of one field, to append to the field's own path
+     * ('' when the field isn't an array, else for example `.name` or `.fields[1].type`), or null.
+     *
+     * @internal
+     * @param mixed    $field
+     * @param string[] $takenNames names the field can't have: the group's, or its siblings' in a Repeater
+     * @param string[] $allNames   every field name a condition may name
+     * @param bool     $nested     whether the field is a child of a Repeater
+     * @return string|null
+     */
+    public static function invalidField($field, array $takenNames, array $allNames, bool $nested = false): ?string
+    {
+        if (!is_array($field)) {
+            return '';
+        }
+
+        // unique across the whole group: meta keys are built from box and field names
+        if (!self::isValidName($field['name'] ?? null) || in_array($field['name'], $takenNames, true)) {
+            return '.name';
+        }
+
+        if (!self::isValidLabel($field['label'] ?? null)) {
+            return '.label';
+        }
+
+        $types = self::fieldTypes();
+
+        if (!isset($field['type']) || !in_array($field['type'], $types, true)) {
+            return '.type';
+        }
+
+        if (in_array($field['type'], self::choiceTypes(), true)) {
+            if (!isset($field['choices']) || !is_array($field['choices']) || empty($field['choices'])) {
+                return '.choices';
+            }
+
+            $values = [];
+
+            foreach (array_values($field['choices']) as $k => $choice) {
+                // stored in varchar(255) columns
+                if (!is_array($choice) || !isset($choice['value']) || !is_string($choice['value']) || mb_strlen($choice['value'], 'UTF-8') > 255 || in_array($choice['value'], $values, true)) {
+                    return ".choices[$k].value";
+                }
+
+                $values[] = $choice['value'];
+
+                if (!isset($choice['label']) || !is_string($choice['label']) || mb_strlen($choice['label'], 'UTF-8') > 255) {
+                    return ".choices[$k].label";
+                }
+            }
+        }
+
+        $settingKey = self::invalidFieldSetting($field, $allNames);
+
+        return $settingKey === null ? null : ".$settingKey";
     }
 
     /**
@@ -449,12 +467,13 @@ class PublicApiV1Helper
     /**
      * Reads one group straight from the database (never through ACPT's cache, so rows the
      * caller wrote earlier in its transaction are visible): its boxes in sort order, each
-     * with its top level fields in sort order. Child fields of a repeater or flexible
-     * block are not listed. Null when no group has this id.
+     * with its top level fields in sort order. A Repeater lists its own fields in `children`,
+     * at any depth. The fields of a flexible block are not listed. Null when no group has this id.
      *
      * @internal
      * @param string $groupId
-     * @return array{id: string, name: string, boxes: list<array{id: string, name: string, sort: int, fields: list<array{id: string, name: string, type: string, label: string, sort: int}>}>}|null
+     * @return array{id: string, name: string, boxes: list<array{id: string, name: string, sort: int, fields: list<array<string, mixed>>}>}|null
+     *         each field: {id: string, name: string, type: string, label: string, sort: int, children?: list<field>}
      */
     public static function readGroupStructure(string $groupId): ?array
     {
@@ -481,18 +500,18 @@ class PublicApiV1Helper
         if (!empty($fieldsByBox)) {
             $placeholders = implode(', ', array_fill(0, count($fieldsByBox), '%s'));
             $fieldRows = self::selectRows(
-                "SELECT `id`, `meta_box_id`, `field_name`, `field_label`, `field_type`, `sort` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `meta_box_id` IN ({$placeholders}) AND (`parent_id` IS NULL OR `parent_id` = '') AND (`block_id` IS NULL OR `block_id` = '') ORDER BY `sort` ASC, `id` ASC",
+                "SELECT `id`, `meta_box_id`, `field_name`, `field_label`, `field_type`, `sort`, `parent_id` FROM `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` WHERE `meta_box_id` IN ({$placeholders}) AND (`block_id` IS NULL OR `block_id` = '') ORDER BY `sort` ASC, `id` ASC",
                 array_map('strval', array_keys($fieldsByBox))
             );
 
+            $rowsByParent = [];
+
             foreach ($fieldRows as $row) {
-                $fieldsByBox[(string) $row['meta_box_id']][] = [
-                    'id' => (string) $row['id'],
-                    'name' => (string) $row['field_name'],
-                    'type' => (string) $row['field_type'],
-                    'label' => (string) $row['field_label'],
-                    'sort' => (int) $row['sort'],
-                ];
+                $rowsByParent[(string) $row['parent_id']][] = $row;
+            }
+
+            foreach ($rowsByParent[''] ?? [] as $row) {
+                $fieldsByBox[(string) $row['meta_box_id']][] = self::structureField($row, $rowsByParent);
             }
         }
 
@@ -508,6 +527,44 @@ class PublicApiV1Helper
         }
 
         return ['id' => (string) $groups[0]['id'], 'name' => (string) $groups[0]['group_name'], 'boxes' => $boxes];
+    }
+
+    /**
+     * One field of a group's structure, a Repeater with its children.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, list<array<string, mixed>>> $rowsByParent the group's field rows, by parent id
+     * @return array<string, mixed>
+     */
+    private static function structureField(array $row, array $rowsByParent): array
+    {
+        $field = [
+            'id' => (string) $row['id'],
+            'name' => (string) $row['field_name'],
+            'type' => (string) $row['field_type'],
+            'label' => (string) $row['field_label'],
+            'sort' => (int) $row['sort'],
+        ];
+
+        return $field;
+    }
+
+    /**
+     * A field of readGroupStructure() as get_acpt_meta_group_structure() answers it: without `sort`.
+     *
+     * @internal
+     * @param array<string, mixed> $field
+     * @return array<string, mixed>
+     */
+    public static function publicStructureField(array $field): array
+    {
+        unset($field['sort']);
+
+        if (isset($field['children'])) {
+            $field['children'] = array_map([self::class, 'publicStructureField'], $field['children']);
+        }
+
+        return $field;
     }
 
     /**
@@ -556,17 +613,21 @@ class PublicApiV1Helper
     /**
      * Inserts the validated fields of one box, with their settings and choices, sorted from
      * $firstSort on. Conditions are not saved here: each one goes into $pendingConditions,
-     * for insertConditions() once every field has its id.
+     * for insertConditions() once every field has its id. The children of a Repeater are
+     * inserted under it, and their ids go into $nestedIds by path.
      *
      * @internal
      * @param string $boxId
      * @param array<int, array<string, mixed>> $fields
      * @param int $firstSort
      * @param array<int, array{0: string, 1: string, 2: array<mixed>}> $pendingConditions
+     * @param array<string, string> $nestedIds path (`box/repeater/child`) => new field id
+     * @param string $path the path of the box or Repeater the fields go in
+     * @param string|null $parentId the Repeater the fields go in, null for a box
      * @return array<string, string> field name => new field id
      * @throws \Exception
      */
-    public static function insertFields(string $boxId, array $fields, int $firstSort, array &$pendingConditions): array
+    public static function insertFields(string $boxId, array $fields, int $firstSort, array &$pendingConditions, array &$nestedIds, string $path, ?string $parentId = null): array
     {
         $fieldIds = [];
 
@@ -574,8 +635,8 @@ class PublicApiV1Helper
             $fieldId = Uuid::v4();
 
             ACPT_Lite_DB::executeQueryOrThrowException(
-                "INSERT INTO `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` (`id`, `meta_box_id`, `field_name`, `field_label`, `field_type`, `sort`, `showInArchive`, `required`, `quick_edit`, `filter_in_admin`, `field_description`, `field_default_value`) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %d, %d, %s, %s)",
-                [$fieldId, $boxId, $field['name'], trim($field['label']), $field['type'], $firstSort + $fieldIndex, 0, (($field['required'] ?? false) === true) ? 1 : 0, 0, 0, (string)($field['description'] ?? ''), self::defaultValueAsString($field['default'] ?? null)]
+                "INSERT INTO `" . ACPT_Lite_DB::prefixedTableName(ACPT_Lite_DB::TABLE_META_FIELD) . "` (`id`, `meta_box_id`, `field_name`, `field_label`, `field_type`, `sort`, `showInArchive`, `required`, `quick_edit`, `filter_in_admin`, `field_description`, `field_default_value`, `parent_id`) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %d, %d, %s, %s, %s)",
+                [$fieldId, $boxId, $field['name'], trim($field['label']), $field['type'], $firstSort + $fieldIndex, 0, (($field['required'] ?? false) === true) ? 1 : 0, 0, 0, (string)($field['description'] ?? ''), self::defaultValueAsString($field['default'] ?? null), $parentId ?? 'NULL'] // ACPT_Lite_DB writes 'NULL' as SQL NULL
             );
 
             // Empty on an edition that doesn't save them: validation refused any other value
@@ -719,11 +780,12 @@ class PublicApiV1Helper
 
     /**
      * Loads fields straight from the database (never through ACPT's cache, so fields the
-     * caller created in the same transaction are found).
+     * caller created in the same transaction are found). A Repeater comes with its children,
+     * in order. A nested field has no storage keys: its values live inside its parent's.
      *
      * @internal
      * @param string[] $fieldIds
-     * @return array<string, array{id: string, type: string, storage_keys: list<string>, choices: string[], post_types: string[], supported: bool}>
+     * @return array<string, array{id: string, type: string, storage_keys: list<string>, choices: string[], post_types: string[], supported: bool, children: array<string, array{type: string, choices: string[], supported: bool}>}>
      * @throws \Exception
      */
     public static function loadFields(array $fieldIds): array
@@ -754,7 +816,8 @@ class PublicApiV1Helper
             return [];
         }
 
-        $ids = array_column($rows, 'id');
+        $childRows = [];
+        $ids = array_merge(array_column($rows, 'id'), array_column($childRows, 'id'));
         $groupIds = array_values(array_unique(array_column($rows, 'group_id')));
 
         $choices = [];
@@ -770,10 +833,13 @@ class PublicApiV1Helper
 
         $postTypes = self::groupPostTypes($groupIds);
 
+        $children = [];
+
         $fields = [];
 
         foreach ($rows as $row) {
             /** @var \stdClass $row */
+            $isNested = !empty($row->parent_id) || !empty($row->block_id);
             // the group name doesn't take part in the storage keys
             $group = new MetaGroupModel((string)$row->group_id, 'public_api');
             $box = new MetaBoxModel((string)$row->box_id, $group, (string)$row->meta_box_name, 0);
@@ -782,11 +848,12 @@ class PublicApiV1Helper
             $fields[(string)$row->id] = [
                 'id' => (string)$row->id,
                 'type' => (string)$row->field_type,
-                'storage_keys' => $model->getStorageKeys(),
+                'storage_keys' => $isNested ? [] : $model->getStorageKeys(),
                 'choices' => $choices[$row->id] ?? [],
                 'post_types' => $postTypes[$row->group_id] ?? [],
                 // nested fields (Repeater/Flexible children) are stored inside their parent's value
-                'supported' => empty($row->parent_id) && empty($row->block_id) && in_array((string)$row->field_type, self::fieldTypes(), true),
+                'supported' => !$isNested && in_array((string)$row->field_type, self::fieldTypes(), true),
+                'children' => $children[(string)$row->id] ?? [],
             ];
         }
 
@@ -976,11 +1043,12 @@ class PublicApiV1Helper
      * Null when the value has the shape its type takes, otherwise why not (never the value itself).
      *
      * @internal
-     * @param array{type: string, choices: string[], supported: bool} $field
+     * @param array{type: string, choices: string[], supported: bool, children?: array<string, array{type: string, choices: string[], supported: bool}>} $field
      * @param mixed $value
+     * @param array<int, string> $images imageUrls() of the ids the value names
      * @return string|null
      */
-    public static function validateValue(array $field, $value): ?string
+    public static function validateValue(array $field, $value, array $images = []): ?string
     {
         if (!$field['supported']) {
             return 'The field type is not supported at level 1.';
@@ -1003,6 +1071,7 @@ class PublicApiV1Helper
 
             case MetaFieldModel::DATE_TYPE:
                 return self::isDate($value, 'Y-m-d') ? null : 'Expected a date as Y-m-d.';
+
         }
 
         return 'The field type is not supported at level 1.';
@@ -1031,34 +1100,49 @@ class PublicApiV1Helper
      * Null writes nothing: the field's storage keys are only deleted.
      *
      * @internal
-     * @param array{id: string, type: string, storage_keys: list<string>} $field
+     * @param array{id: string, type: string, storage_keys: list<string>, children: array<string, array{type: string}>} $field
      * @param mixed $value
+     * @param array<int, string> $images imageUrls() of the ids the value names
      * @return array<string, string>
      */
-    public static function metaRows(array $field, $value): array
+    public static function metaRows(array $field, $value, array $images = []): array
     {
         if ($value === null) {
             return [];
         }
 
         $mainKey = $field['storage_keys'][0];
-
-        switch ($field['type']) {
-            case MetaFieldModel::EMAIL_TYPE:
-                $stored = trim($value);
-                break;
-
-            default:
-                $stored = is_string($value) ? maybe_serialize($value) : (string)$value;
-        }
+        $stored = self::storedValue($field['type'], $value);
 
         $rows = [
-            $mainKey => (string)$stored,
+            $mainKey => (string)maybe_serialize($stored),
             $mainKey . '_' . ExtraFields::TYPE => $field['type'],
             $mainKey . '_' . ExtraFields::ID => $field['id'],
         ];
 
         return $rows;
+    }
+
+    /**
+     * A valid value of a simple type as ACPT stores it, before serialization.
+     *
+     * @param string $type
+     * @param mixed $value
+     * @return string|list<string>|array<mixed>
+     */
+    private static function storedValue(string $type, $value)
+    {
+        if (is_array($value)) {
+            return array_values($value);
+        }
+
+        switch ($type) {
+            case MetaFieldModel::EMAIL_TYPE:
+                return trim($value);
+
+            default:
+                return (string)$value;
+        }
     }
 
     /**

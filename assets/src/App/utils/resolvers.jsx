@@ -1,37 +1,26 @@
 import {fieldTypes} from "../constants/fields";
 
+let types;
+
+/**
+ * [icon, label] of every field and column type. Built on first use: this file and
+ * constants/fields.jsx import each other, so fieldTypes may not be ready at load time.
+ */
+const typesMap = () => types ??= {
+ [fieldTypes.DATE]: ["bx:bx-calendar", "Date"],
+ [fieldTypes.EMAIL]: ["bx:bx-envelope", "Email"],
+ [fieldTypes.TEXT]: ["bx:bx-text", "Text"],
+ [fieldTypes.TEXTAREA]: ["bx:bx-pen", "Textarea"],
+ [fieldTypes.SELECT]: ["bx:bx-select-multiple", "Select"]
+};
+
 /**
  *
  * @param fieldType
  * @return {{icon: string, label: string}}
  */
 export const resolveField = (fieldType) => {
-
-    let icon = 'bx:bx-map';
-    let label = 'Address';
-
-    switch (fieldType) {
-    case fieldTypes.DATE:
-        icon="bx:bx-calendar";
-        label="Date";
-        break;
-    case fieldTypes.EMAIL:
-        icon="bx:bx-envelope";
-        label="Email";
-        break;
-    case fieldTypes.TEXT:
-        icon="bx:bx-text";
-        label="Text";
-        break;
-    case fieldTypes.TEXTAREA:
-        icon="bx:bx-pen";
-        label="Textarea";
-        break;
-    case fieldTypes.SELECT:
-        icon="bx:bx-select-multiple";
-        label="Select";
-        break;
-    }
+    const [icon, label] = Object.prototype.hasOwnProperty.call(typesMap(), fieldType) ? typesMap()[fieldType] : ["bx:bx-map", "Address"];
 
     return {icon, label};
 };

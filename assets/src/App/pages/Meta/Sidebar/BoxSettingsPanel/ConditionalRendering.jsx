@@ -33,6 +33,16 @@ const ConditionalRendering = ({box, boxIndex}) => {
         dispatch(addBoxConditionalRenderingElement({boxId: box.id, element: element}));
     };
 
+    const conditions = box.visibilityConditions ?? [];
+    const hasConditions = conditions.length > 0;
+
+    const columns = [
+        {label: useTranslation("Location"), className: "w-60"},
+        {label: useTranslation("Condition"), className: "w-40"},
+        {label: useTranslation("Value"), className: "w-100"},
+        {label: useTranslation("Logic"), className: "w-20"},
+    ];
+
     return (
         (<div>
             <h3 className="mb-12">
@@ -40,33 +50,20 @@ const ConditionalRendering = ({box, boxIndex}) => {
             </h3>
             <div
                 ref={parent}
-                className={box.visibilityConditions && box.visibilityConditions.length > 0 ? 'flex-column s-24' : ''}
+                className={hasConditions ? 'flex-column s-24' : ''}
             >
-                {box.visibilityConditions && box.visibilityConditions.length > 0 ? (
+                {hasConditions ? (
                     <React.Fragment>
                         <div className="i-flex-center s-8 w-100">
-                            <div className="w-60">
-                                <span className="label-uppercase color-gray">
-                                    {useTranslation("Location")}
-                                </span>
-                            </div>
-                            <div className="w-40">
-                                <span className="label-uppercase color-gray">
-                                    {useTranslation("Condition")}
-                                </span>
-                            </div>
-                            <div className="w-100">
-                                <span className="label-uppercase color-gray">
-                                    {useTranslation("Value")}
-                                </span>
-                            </div>
-                            <div className="w-20">
-                                <span className="label-uppercase color-gray">
-                                    {useTranslation("Logic")}
-                                </span>
-                            </div>
+                            {columns.map(({label, className}) => (
+                                <div key={label} className={className}>
+                                    <span className="label-uppercase color-gray">
+                                        {label}
+                                    </span>
+                                </div>
+                            ))}
                         </div>
-                        {box.visibilityConditions.map((element, index) => (
+                        {conditions.map((element, index) => (
                             null
                         ))}
                     </React.Fragment>
@@ -78,7 +75,7 @@ const ConditionalRendering = ({box, boxIndex}) => {
                 <span>
                     <button
                         type="button"
-                        className={`btn-reset ${box.visibilityConditions && box.visibilityConditions.length > 0 ? '' : 'mt-12'}`}
+                        className={`btn-reset ${hasConditions ? '' : 'mt-12'}`}
                         onClick={e => {
                             e.preventDefault();
                             handleAddCondition();
